@@ -48,3 +48,7 @@ npm run tauri build  # Windows用ビルド
 ```
 
 Windows用ビルドはGitHub Actionsの「Build Windows」ワークフロー（手動実行）でも行えます。
+
+## ライセンス
+
+MIT License（[LICENSE](LICENSE) を参照）
