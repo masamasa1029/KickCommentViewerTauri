@@ -59,6 +59,7 @@ let reconnectTimerId = null;
 let reconnectDelayMilliseconds = 1000;
 let socketPingTimerId = null;
 let elapsedTimerId = null;
+let channelRefreshTimerId = null;
 let shouldStickToBottom = true;
 const spamFilter = createSpamFilter();
 const displayedMessageIds = new Set();
@@ -403,6 +404,7 @@ function renderChannelHeader(channel) {
     channel.livestream && channel.livestream.startedAt
       ? Date.parse(channel.livestream.startedAt)
       : NaN;
+  elapsedElement.hidden = !Number.isFinite(startedAtMilliseconds);
   if (Number.isFinite(startedAtMilliseconds)) {
     const updateElapsedTime = () => {
       elapsedElement.textContent = formatElapsedTime(
@@ -771,6 +773,44 @@ async function connectChatSocket(channel) {
 }
 
 /**
+ * チャンネル情報を1分ごとに取り直してヘッダーを更新する。
+ * 配信が終わればLIVE表示と経過時間が消え、始まればまた出る。
+ * 視聴者数・フォロワー数も合わせて最新になる。
+ * Kickへのリクエストは1分に1回だけ。
+ */
+function startChannelRefresh() {
+  stopChannelRefresh();
+  channelRefreshTimerId = setInterval(async () => {
+    if (!currentChannel) {
+      return;
+    }
+    const slugAtStart = currentChannel.slug;
+    try {
+      const refreshedChannel =
+        await window.kickViewer.resolveChannel(slugAtStart);
+      // 取得中に別のチャンネルへ移っていたら捨てる。
+      if (!currentChannel || currentChannel.slug !== slugAtStart) {
+        return;
+      }
+      currentChannel = refreshedChannel;
+      renderChannelHeader(refreshedChannel);
+    } catch {
+      // 取れなかった回はそのまま次回に任せる。
+    }
+  }, 60000);
+}
+
+/**
+ * チャンネル情報の定期更新を止める。
+ */
+function stopChannelRefresh() {
+  if (channelRefreshTimerId !== null) {
+    clearInterval(channelRefreshTimerId);
+    channelRefreshTimerId = null;
+  }
+}
+
+/**
  * チャンネルへ接続してコメント表示画面へ移る。
  *
  * @param {string} slug チャンネルslug
@@ -794,6 +834,7 @@ async function connectToChannel(slug) {
     spamFilter.reset();
     shouldStickToBottom = true;
     renderChannelHeader(channel);
+    startChannelRefresh();
 
     // 過去分を古い順に並べて先に表示し、その後で新着を受け始める。
     try {
@@ -824,6 +865,7 @@ async function connectToChannel(slug) {
  */
 function goHome() {
   disconnectChatSocket();
+  stopChannelRefresh();
   speechSynthesis.cancel();
   currentChannel = null;
   document.title = 'Kick Comment Viewer';
