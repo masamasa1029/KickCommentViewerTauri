@@ -299,9 +299,14 @@ fn set_always_on_top(window: WebviewWindow, should_stay_on_top: bool) {
 /// 閉じたときの大きさはwindow-stateプラグインが保存しているため、
 /// ここで戻した状態が次回起動時にも使われる。
 #[tauri::command]
-fn reset_window_state(window: WebviewWindow) {
-    let _ = window.set_size(tauri::LogicalSize::new(480.0, 820.0));
-    let _ = window.center();
+fn reset_window_state(window: WebviewWindow) -> Result<(), String> {
+    window
+        .set_size(tauri::LogicalSize::new(480.0, 820.0))
+        .map_err(|error| format!("ウィンドウの大きさを戻せなかった: {error}"))?;
+    window
+        .center()
+        .map_err(|error| format!("ウィンドウを中央へ戻せなかった: {error}"))?;
+    Ok(())
 }
 
 /// チャンネルページを既定ブラウザで開く。
