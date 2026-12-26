@@ -16,7 +16,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tauri::WebviewWindow;
 use tauri_plugin_opener::OpenerExt;
 
-const APP_USER_AGENT: &str = "KickCommentViewerTauri/0.1.1";
+const APP_USER_AGENT: &str = "KickCommentViewerTauri/0.1.2";
 /// Kickが接続先を教えてくれる窓口が使えないときの予備の接続先。
 /// 2026-10にKickが切り替えたPusherアプリ（クラスタus2）。
 const FALLBACK_PUSHER_APP_KEY: &str = "34bf7a0ff419a2a775b9";
@@ -323,6 +323,17 @@ fn open_kick_channel(app: tauri::AppHandle, slug: String) {
     }
 }
 
+/// コメント中のURLを既定のブラウザで開く。
+/// http / https 以外のスキームは開かない。
+#[tauri::command]
+fn open_external_url(app: tauri::AppHandle, url: String) {
+    let is_web_url = (url.starts_with("https://") || url.starts_with("http://"))
+        && !url.chars().any(|character| character.is_control() || character == ' ');
+    if is_web_url {
+        let _ = app.opener().open_url(url, None::<&str>);
+    }
+}
+
 /// アプリを起動する。
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -335,7 +346,8 @@ pub fn run() {
             fetch_realtime_connection,
             set_always_on_top,
             reset_window_state,
-            open_kick_channel
+            open_kick_channel,
+            open_external_url
         ])
         .run(tauri::generate_context!())
         .expect("アプリの起動に失敗した");

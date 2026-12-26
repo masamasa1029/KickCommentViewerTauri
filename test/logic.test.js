@@ -9,6 +9,7 @@ const assert = require('node:assert/strict');
 const {
   parseChannelSlug,
   splitEmoteTokens,
+  splitTextWithUrls,
   buildSpeechText,
   createSpamFilter,
   formatElapsedTime,
@@ -148,4 +149,21 @@ test('isHiddenNameSender: 追加で隠す名前リストで判定する', () => 
     false,
   );
   assert.equal(isHiddenNameSender({ username: 'human', slug: 'human' }, ''), false);
+});
+
+
+test('splitTextWithUrls: URLをリンク部品に分ける', () => {
+  const parts = splitTextWithUrls(
+    '見て https://example.com/path?a=1。あと http://example.jp/x)',
+  );
+  assert.deepEqual(parts, [
+    { kind: 'text', text: '見て ' },
+    { kind: 'url', text: 'https://example.com/path?a=1' },
+    { kind: 'text', text: '。あと ' },
+    { kind: 'url', text: 'http://example.jp/x' },
+    { kind: 'text', text: ')' },
+  ]);
+  assert.deepEqual(splitTextWithUrls('URLなし'), [
+    { kind: 'text', text: 'URLなし' },
+  ]);
 });

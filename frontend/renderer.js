@@ -16,6 +16,7 @@
 const {
   parseChannelSlug,
   splitEmoteTokens,
+  splitTextWithUrls,
   buildSpeechText,
   createSpamFilter,
   formatElapsedTime,
@@ -440,7 +441,22 @@ function createCommentElement(message) {
   bodyElement.className = 'comment-body';
   for (const part of splitEmoteTokens(message.content)) {
     if (part.kind === 'text') {
-      bodyElement.appendChild(document.createTextNode(part.text));
+      for (const textPart of splitTextWithUrls(part.text)) {
+        if (textPart.kind === 'url') {
+          const linkElement = document.createElement('a');
+          linkElement.className = 'comment-link';
+          linkElement.href = textPart.text;
+          linkElement.textContent = textPart.text;
+          linkElement.title = '既定のブラウザで開く';
+          linkElement.addEventListener('click', (event) => {
+            event.preventDefault();
+            window.kickViewer.openExternalUrl(textPart.text);
+          });
+          bodyElement.appendChild(linkElement);
+        } else {
+          bodyElement.appendChild(document.createTextNode(textPart.text));
+        }
+      }
     } else {
       const emoteImageElement = document.createElement('img');
       emoteImageElement.className = 'emote';

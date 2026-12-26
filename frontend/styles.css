@@ -368,6 +368,13 @@ body.hide-sender-name .comment-sender {
   white-space: pre-wrap;
 }
 
+.comment-body a.comment-link {
+  color: #53fc18;
+  text-decoration: underline;
+  word-break: break-all;
+  cursor: pointer;
+}
+
 .comment-body img.emote {
   height: 1.35em;
   vertical-align: -0.3em;

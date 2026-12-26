@@ -84,6 +84,39 @@ function splitEmoteTokens(content) {
 }
 
 /**
+ * テキストを、通常テキストとURLの部品に分解する。
+ * URL末尾の句読点や閉じ括弧は、文の一部とみなしてURLから外す。
+ *
+ * @param {string} text 対象テキスト
+ * @returns {Array<{kind: string, text: string}>}
+ *   kindが'text'か'url'の部品の並び
+ */
+function splitTextWithUrls(text) {
+  const parts = [];
+  const urlPattern = /https?:\/\/[^\s<>"']+/g;
+  let lastIndex = 0;
+  let match;
+  while ((match = urlPattern.exec(text)) !== null) {
+    let urlText = match[0];
+    // 末尾の句読点・閉じ括弧はURLに含めない。
+    const trailingPunctuation = urlText.match(/[.,;:!?。、）」』】]+$/);
+    if (trailingPunctuation) {
+      urlText = urlText.slice(0, -trailingPunctuation[0].length);
+    }
+    if (match.index > lastIndex) {
+      parts.push({ kind: 'text', text: text.slice(lastIndex, match.index) });
+    }
+    parts.push({ kind: 'url', text: urlText });
+    lastIndex = match.index + urlText.length;
+    urlPattern.lastIndex = lastIndex;
+  }
+  if (lastIndex < text.length) {
+    parts.push({ kind: 'text', text: text.slice(lastIndex) });
+  }
+  return parts;
+}
+
+/**
  * 読み上げ用の文字列を作る。エモートのトークンとURLは読み上げない。
  *
  * @param {string} content コメント本文
@@ -263,6 +296,7 @@ function isHiddenNameSender(sender, hiddenNamesText) {
 const logicExports = {
   parseChannelSlug,
   splitEmoteTokens,
+  splitTextWithUrls,
   buildSpeechText,
   createSpamFilter,
   formatElapsedTime,

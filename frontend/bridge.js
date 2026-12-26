@@ -19,6 +19,7 @@
     setAlwaysOnTop: (shouldStayOnTop) =>
       invoke('set_always_on_top', { shouldStayOnTop }),
     openKickChannel: (slug) => invoke('open_kick_channel', { slug }),
+    openExternalUrl: (url) => invoke('open_external_url', { url }),
     resetWindowState: async () => {
       const currentWindow = window.__TAURI__.window.getCurrentWindow();
       await currentWindow.setSize(
