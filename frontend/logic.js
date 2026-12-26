@@ -1,0 +1,278 @@
+'use strict';
+
+(function () {
+
+/*
+ * logic.js
+ *
+ * 用語ガイド:
+ *   slug       : KickのチャンネルID文字列。URLの kick.com/<slug> の部分。
+ *   エモート   : Kickのスタンプ画像。本文中では [emote:数字ID:名前] という
+ *                トークン（目印の文字列）で届く。
+ *   連投規制   : 同じ人の同じ文の繰り返しや、短時間の大量投稿を
+ *                表示から外す仕組み。
+ *
+ * このファイルは画面（renderer）とテストの両方から使えるよう、
+ * DOMに触らない純粋な関数だけを置く。
+ */
+
+/**
+ * 入力文字列からKickのチャンネルslugを取り出す。
+ * URL（https://kick.com/oechan など）でも、slugそのものでも受け付ける。
+ *
+ * @param {string} inputValue ユーザーの入力
+ * @returns {string|null} slug。取り出せなければnull
+ */
+function parseChannelSlug(inputValue) {
+  if (typeof inputValue !== 'string') {
+    return null;
+  }
+  const trimmedValue = inputValue.trim();
+  if (trimmedValue === '') {
+    return null;
+  }
+
+  // URL形式なら、ホスト名の次のパス部分をslugとして読む。
+  const urlMatch = trimmedValue.match(
+    /^(?:https?:\/\/)?(?:www\.)?kick\.com\/([^/?#\s]+)/i,
+  );
+  const slugCandidate = urlMatch ? urlMatch[1] : trimmedValue;
+
+  // slugに使えるのは英数字・アンダースコア・ハイフンだけ。
+  if (!/^[A-Za-z0-9_-]+$/.test(slugCandidate)) {
+    return null;
+  }
+  // チャンネル名ではない予約パスは弾く。
+  const reservedPaths = new Set([
+    'categories',
+    'category',
+    'following',
+    'search',
+    'settings',
+    'video',
+    'videos',
+  ]);
+  if (reservedPaths.has(slugCandidate.toLowerCase())) {
+    return null;
+  }
+  return slugCandidate;
+}
+
+/**
+ * コメント本文を、通常テキストとエモートの部品に分解する。
+ *
+ * @param {string} content コメント本文
+ * @returns {Array<{kind: string, text?: string, emoteId?: string, emoteName?: string}>}
+ *   kindが'text'ならtext、'emote'ならemoteIdとemoteNameを持つ部品の並び
+ */
+function splitEmoteTokens(content) {
+  const parts = [];
+  const emotePattern = /\[emote:(\d+):([^\]]+)\]/g;
+  let lastIndex = 0;
+  let match;
+  while ((match = emotePattern.exec(content)) !== null) {
+    if (match.index > lastIndex) {
+      parts.push({ kind: 'text', text: content.slice(lastIndex, match.index) });
+    }
+    parts.push({ kind: 'emote', emoteId: match[1], emoteName: match[2] });
+    lastIndex = match.index + match[0].length;
+  }
+  if (lastIndex < content.length) {
+    parts.push({ kind: 'text', text: content.slice(lastIndex) });
+  }
+  return parts;
+}
+
+/**
+ * 読み上げ用の文字列を作る。エモートのトークンとURLは読み上げない。
+ *
+ * @param {string} content コメント本文
+ * @param {{senderName: string, readSenderName: boolean, shortenLongText: boolean}} options
+ * @returns {string} 読み上げる文字列。空なら読み上げ対象なし
+ */
+function buildSpeechText(content, options) {
+  let speechText = content
+    .replace(/\[emote:\d+:[^\]]+\]/g, ' ')
+    .replace(/https?:\/\/\S+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  if (options.shortenLongText && speechText.length > 50) {
+    speechText = `${speechText.slice(0, 50)}、以下省略`;
+  }
+  if (speechText === '') {
+    return '';
+  }
+  if (options.readSenderName && options.senderName) {
+    return `${options.senderName}、${speechText}`;
+  }
+  return speechText;
+}
+
+/**
+ * 連投荒らし規制の判定器を作る。
+ *
+ * 規制の内容:
+ *   - 同じ投稿者が同じ本文を10秒以内に繰り返したら、2回目以降を外す。
+ *   - 同じ投稿者が3秒の間に6件以上送ったら、6件目以降を外す。
+ *
+ * @returns {{shouldSuppress: function(string, string, number): boolean, reset: function(): void}}
+ *   shouldSuppress(投稿者キー, 本文, 現在時刻ミリ秒) がtrueなら表示しない
+ */
+function createSpamFilter() {
+  const recentMessagesBySender = new Map();
+
+  function shouldSuppress(senderKey, content, nowMilliseconds) {
+    const recentMessages = (recentMessagesBySender.get(senderKey) || []).filter(
+      (entry) => nowMilliseconds - entry.timeMilliseconds < 10000,
+    );
+
+    const isSameContentRepeated = recentMessages.some(
+      (entry) => entry.content === content,
+    );
+    const messagesWithinThreeSeconds = recentMessages.filter(
+      (entry) => nowMilliseconds - entry.timeMilliseconds < 3000,
+    ).length;
+
+    recentMessages.push({ content, timeMilliseconds: nowMilliseconds });
+    recentMessagesBySender.set(senderKey, recentMessages);
+
+    return isSameContentRepeated || messagesWithinThreeSeconds >= 5;
+  }
+
+  function reset() {
+    recentMessagesBySender.clear();
+  }
+
+  return { shouldSuppress, reset };
+}
+
+/**
+ * 秒数を「時:分:秒」または「分:秒」の表示にする（配信経過時間用）。
+ *
+ * @param {number} totalSeconds 経過秒数
+ * @returns {string} 表示文字列
+ */
+function formatElapsedTime(totalSeconds) {
+  const safeSeconds = Math.max(0, Math.floor(totalSeconds));
+  const hours = Math.floor(safeSeconds / 3600);
+  const minutes = Math.floor((safeSeconds % 3600) / 60);
+  const seconds = safeSeconds % 60;
+  const paddedMinutes = String(minutes).padStart(2, '0');
+  const paddedSeconds = String(seconds).padStart(2, '0');
+  if (hours > 0) {
+    return `${hours}:${paddedMinutes}:${paddedSeconds}`;
+  }
+  return `${paddedMinutes}:${paddedSeconds}`;
+}
+
+/**
+ * BAN・タイムアウト・解除イベントの表示文面を作る。
+ *
+ * Kickのイベント内容:
+ *   UserBannedEvent   : user（対象）、banned_by（実行者）、
+ *                       expires_at（期限。無ければ永久BAN、あればタイムアウト）
+ *   UserUnbannedEvent : user（対象）、unbanned_by（実行者）
+ *
+ * @param {string} eventKind 'banned' か 'unbanned'
+ * @param {object} eventData イベントの中身
+ * @param {number} nowMilliseconds 現在時刻（ミリ秒。タイムアウト残り時間の計算用）
+ * @returns {string|null} 表示文面。対象が分からなければnull
+ */
+function buildModerationMessage(eventKind, eventData, nowMilliseconds) {
+  if (!eventData || !eventData.user) {
+    return null;
+  }
+  const targetName =
+    eventData.user.username || eventData.user.slug || '不明なユーザー';
+  const actor = eventKind === 'banned' ? eventData.banned_by : eventData.unbanned_by;
+  const actorSuffix =
+    actor && (actor.username || actor.slug)
+      ? `（${actor.username || actor.slug}）`
+      : '';
+
+  if (eventKind === 'unbanned') {
+    return `${targetName} のBAN・タイムアウトが解除されました${actorSuffix}`;
+  }
+  if (eventData.expires_at) {
+    const remainingMinutes = Math.round(
+      (Date.parse(eventData.expires_at) - nowMilliseconds) / 60000,
+    );
+    const durationText =
+      Number.isFinite(remainingMinutes) && remainingMinutes >= 1
+        ? `（約${remainingMinutes}分間）`
+        : '';
+    return `${targetName} がタイムアウトされました${durationText}${actorSuffix}`;
+  }
+  return `${targetName} がBANされました${actorSuffix}`;
+}
+
+/**
+ * 投稿者がBotかどうかを判定する。
+ *
+ * 判定材料:
+ *   - KickのBotバッジ（identity.badges の type が 'bot'）
+ *   - よく知られたBotアカウント名（KickBot、BotRix）
+ *
+ * @param {{username: string, slug: string, badgeTypes: string[]}} sender 投稿者
+ * @returns {boolean} Botならtrue
+ */
+function isBotSender(sender) {
+  if (!sender) {
+    return false;
+  }
+  const badgeTypes = Array.isArray(sender.badgeTypes) ? sender.badgeTypes : [];
+  if (badgeTypes.includes('bot')) {
+    return true;
+  }
+  const knownBotNames = new Set(['kickbot', 'botrix']);
+  const senderNames = [sender.username, sender.slug]
+    .filter((name) => typeof name === 'string')
+    .map((name) => name.toLowerCase());
+  return senderNames.some((name) => knownBotNames.has(name));
+}
+
+/**
+ * 投稿者が「非表示にする名前」リストに入っているかを判定する。
+ * Bot非表示設定とは独立に、常時適用されるNGリストとして使う。
+ *
+ * @param {{username: string, slug: string}} sender 投稿者
+ * @param {string} hiddenNamesText 隠す名前の文字列（カンマ・空白・改行区切り）
+ * @returns {boolean} リストに入っていればtrue
+ */
+function isHiddenNameSender(sender, hiddenNamesText) {
+  if (!sender) {
+    return false;
+  }
+  const hiddenNames = new Set(
+    String(hiddenNamesText || '')
+      .split(/[,、\s]+/)
+      .map((name) => name.trim().toLowerCase())
+      .filter((name) => name !== ''),
+  );
+  if (hiddenNames.size === 0) {
+    return false;
+  }
+  const senderNames = [sender.username, sender.slug]
+    .filter((name) => typeof name === 'string')
+    .map((name) => name.toLowerCase());
+  return senderNames.some((name) => hiddenNames.has(name));
+}
+
+// ブラウザ（renderer）ではwindowへ、Node（テスト）ではmoduleへ渡す。
+const logicExports = {
+  parseChannelSlug,
+  splitEmoteTokens,
+  buildSpeechText,
+  createSpamFilter,
+  formatElapsedTime,
+  buildModerationMessage,
+  isBotSender,
+  isHiddenNameSender,
+};
+if (typeof module !== 'undefined' && module.exports) {
+  module.exports = logicExports;
+} else {
+  window.KickViewerLogic = logicExports;
+}
+})();
