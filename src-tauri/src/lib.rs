@@ -9,7 +9,6 @@
 //! Rust側で行い、結果だけを画面側へ渡す。
 //! コメント本体のWebSocketは画面側がKick（Pusher）へ直接つなぐ。
 //! 自前のサーバーは一切使わない。
-//! Electron版のmain.jsに相当する処理をここへ移植した。
 
 use serde::Serialize;
 use serde_json::{json, Value};
@@ -75,7 +74,7 @@ struct RealtimeConnection {
 /// Kick問い合わせ用のHTTPクライアントを作る。
 ///
 /// User-Agentはアプリ名を名乗ること。ブラウザ風のUser-Agentにすると
-/// Kick側に403で弾かれる（Electron版で実測済み）。
+/// Kick側に403で弾かれる（実測済み）。
 fn build_http_client() -> Result<reqwest::Client, String> {
     reqwest::Client::builder()
         .user_agent(APP_USER_AGENT)
