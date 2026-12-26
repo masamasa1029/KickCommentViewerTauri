@@ -19,6 +19,12 @@
     setAlwaysOnTop: (shouldStayOnTop) =>
       invoke('set_always_on_top', { shouldStayOnTop }),
     openKickChannel: (slug) => invoke('open_kick_channel', { slug }),
-    resetWindowState: () => invoke('reset_window_state'),
+    resetWindowState: async () => {
+      const currentWindow = window.__TAURI__.window.getCurrentWindow();
+      await currentWindow.setSize(
+        new window.__TAURI__.window.LogicalSize(480, 820),
+      );
+      await currentWindow.center();
+    },
   };
 })();
