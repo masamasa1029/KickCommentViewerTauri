@@ -93,7 +93,7 @@ function splitEmoteTokens(content) {
  */
 function splitTextWithUrls(text) {
   const parts = [];
-  const urlPattern = /https?:\/\/[^\s<>"']+/g;
+  const urlPattern = /https?:\/\/[^\s<>"'。、）」』】)\]}]+/g;
   let lastIndex = 0;
   let match;
   while ((match = urlPattern.exec(text)) !== null) {
