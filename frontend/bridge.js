@@ -3,7 +3,7 @@
 /*
  * bridge.js（画面側とRust側の橋渡し）
  *
- * 画面側（renderer.js）はwindow.kickViewerの5つの関数だけを使うので、
+ * 画面側（renderer.js）はwindow.kickViewerの関数だけを使うので、
  * ここでTauriのinvoke（Rust側コマンド呼び出し）へつなぐ。
  */
 
@@ -19,5 +19,6 @@
     setAlwaysOnTop: (shouldStayOnTop) =>
       invoke('set_always_on_top', { shouldStayOnTop }),
     openKickChannel: (slug) => invoke('open_kick_channel', { slug }),
+    resetWindowState: () => invoke('reset_window_state'),
   };
 })();

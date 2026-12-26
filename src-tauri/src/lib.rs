@@ -16,7 +16,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tauri::WebviewWindow;
 use tauri_plugin_opener::OpenerExt;
 
-const APP_USER_AGENT: &str = "KickCommentViewerTauri/0.1.0";
+const APP_USER_AGENT: &str = "KickCommentViewerTauri/0.1.1";
 /// Kickが接続先を教えてくれる窓口が使えないときの予備の接続先。
 /// 2026-10にKickが切り替えたPusherアプリ（クラスタus2）。
 const FALLBACK_PUSHER_APP_KEY: &str = "34bf7a0ff419a2a775b9";
@@ -295,6 +295,15 @@ fn set_always_on_top(window: WebviewWindow, should_stay_on_top: bool) {
     let _ = window.set_always_on_top(should_stay_on_top);
 }
 
+/// ウィンドウの大きさと位置を初期状態（480x820、画面中央）へ戻す。
+/// 閉じたときの大きさはwindow-stateプラグインが保存しているため、
+/// ここで戻した状態が次回起動時にも使われる。
+#[tauri::command]
+fn reset_window_state(window: WebviewWindow) {
+    let _ = window.set_size(tauri::LogicalSize::new(480.0, 820.0));
+    let _ = window.center();
+}
+
 /// チャンネルページを既定ブラウザで開く。
 #[tauri::command]
 fn open_kick_channel(app: tauri::AppHandle, slug: String) {
@@ -320,6 +329,7 @@ pub fn run() {
             fetch_recent_messages,
             fetch_realtime_connection,
             set_always_on_top,
+            reset_window_state,
             open_kick_channel
         ])
         .run(tauri::generate_context!())

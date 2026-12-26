@@ -271,6 +271,10 @@ function wireSettingsPanel() {
       saveSettings();
       fillSettingsPanel();
       applySettingsToScreen();
+      // ウィンドウの大きさと位置も初期状態へ戻す。
+      if (window.kickViewer.resetWindowState) {
+        window.kickViewer.resetWindowState();
+      }
     });
 
   document
