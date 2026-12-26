@@ -204,15 +204,8 @@ function wireSettingsPanel() {
       settings.extraBotNames = event.target.value;
       saveSettings();
     });
-  const bindSpeechCheckbox = (elementId, settingKey) => {
-    document.getElementById(elementId).addEventListener('change', (event) => {
-      settings[settingKey] = event.target.checked;
-      saveSettings();
-      resetSpeechQueue();
-    });
-  };
-  bindSpeechCheckbox('setting-speech-read-name', 'speechReadName');
-  bindSpeechCheckbox('setting-speech-shorten', 'speechShortenLongText');
+  bindCheckbox('setting-speech-read-name', 'speechReadName');
+  bindCheckbox('setting-speech-shorten', 'speechShortenLongText');
 
   const bindColor = (elementId, resetButtonId, settingKey) => {
     document.getElementById(elementId).addEventListener('input', (event) => {
@@ -268,7 +261,6 @@ function wireSettingsPanel() {
     radioElement.addEventListener('change', (event) => {
       settings.speechMode = event.target.value;
       saveSettings();
-      resetSpeechQueue();
     });
   }
 
@@ -279,37 +271,24 @@ function wireSettingsPanel() {
       saveSettings();
       fillSettingsPanel();
       applySettingsToScreen();
-      resetSpeechQueue();
       // ウィンドウの大きさと位置も初期状態へ戻す。
       if (window.kickViewer.resetWindowState) {
         window.kickViewer.resetWindowState();
       }
     });
 
-  const bindSpeechSlider = (elementId, settingKey) => {
-    const sliderElement = document.getElementById(elementId);
-    sliderElement.addEventListener('input', (event) => {
-      settings[settingKey] = Number(event.target.value);
+  document
+    .getElementById('setting-speech-volume')
+    .addEventListener('input', (event) => {
+      settings.speechVolume = Number(event.target.value);
       saveSettings();
     });
-    sliderElement.addEventListener('change', () => {
-      resetSpeechQueue();
+  document
+    .getElementById('setting-speech-pitch')
+    .addEventListener('input', (event) => {
+      settings.speechPitch = Number(event.target.value);
+      saveSettings();
     });
-  };
-  bindSpeechSlider('setting-speech-volume', 'speechVolume');
-  bindSpeechSlider('setting-speech-pitch', 'speechPitch');
-}
-
-/**
- * 読み上げ中の音声と待ち行列を止める。
- *
- * 音声エンジンは読み上げセッション単位でピッチなどを掴むことがあり、
- * 設定を変えただけでは次の読み上げに反映されない場合がある。
- * 設定変更時に一度止めることで、次から新しい設定で読み上げる。
- */
-function resetSpeechQueue() {
-  speechSynthesis.cancel();
-  speechQueueCount = 0;
 }
 
 /**
