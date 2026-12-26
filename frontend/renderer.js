@@ -1,0 +1,889 @@
+'use strict';
+
+/*
+ * renderer.js（画面側の処理）
+ *
+ * 用語ガイド:
+ *   Pusher     : Kickがコメント配信に使っているWebSocketの仕組み。
+ *                購読（subscribe）したチャットルームの新着が届く。
+ *   読み上げ   : ブラウザ標準の音声合成（speechSynthesis）で
+ *                コメントを声に出す機能。
+ *
+ * 画面は「チャンネル入力画面」と「コメント表示画面」の2枚を切り替える。
+ * 設定と最近見たチャンネルは localStorage に保存する。
+ */
+
+const {
+  parseChannelSlug,
+  splitEmoteTokens,
+  buildSpeechText,
+  createSpamFilter,
+  formatElapsedTime,
+  buildModerationMessage,
+  isBotSender,
+  isHiddenNameSender,
+} = window.KickViewerLogic;
+
+const MAX_COMMENT_ROWS = 500;
+const SETTINGS_STORAGE_KEY = 'kick-comment-viewer-settings';
+const RECENT_CHANNELS_STORAGE_KEY = 'kick-comment-viewer-recent-channels';
+
+const defaultSettings = {
+  hideSenderName: true,
+  hideEmote: false,
+  spamFilterEnabled: false,
+  alwaysOnTop: false,
+  textColor: null, // nullなら初期色（白）
+  backgroundColor: null, // nullなら初期色（黒）
+  fontWeight: 'normal',
+  fontSize: 18,
+  commentGap: 12, // コメント同士の間隔（px）
+  showModerationMessages: false, // BAN・タイムアウト・解除の通知行
+  hideBotComments: true, // Botのコメントを出さない
+  extraBotNames: '', // 追加でBot扱いする名前（カンマ区切り）
+  showViewerCount: false, // ヘッダーの視聴者数
+  showFollowerCount: false, // ヘッダーのフォロワー数
+  speechEnabled: false,
+  speechMode: 'latest', // 'latest'（新着優先）か 'all'（全て）
+  speechReadName: false,
+  speechShortenLongText: false,
+  speechVolume: 100, // 0〜100
+  speechPitch: 100, // 50〜200（100が標準）
+};
+
+let settings = loadSettings();
+let currentChannel = null;
+let chatSocket = null;
+let reconnectTimerId = null;
+let reconnectDelayMilliseconds = 1000;
+let socketPingTimerId = null;
+let elapsedTimerId = null;
+let shouldStickToBottom = true;
+const spamFilter = createSpamFilter();
+const displayedMessageIds = new Set();
+let speechQueueCount = 0;
+
+const homeScreenElement = document.getElementById('home-screen');
+const commentScreenElement = document.getElementById('comment-screen');
+const channelFormElement = document.getElementById('channel-form');
+const channelInputElement = document.getElementById('channel-input');
+const connectButtonElement = document.getElementById('connect-button');
+const homeErrorElement = document.getElementById('home-error');
+const recentChannelsElement = document.getElementById('recent-channels');
+const recentChannelListElement = document.getElementById('recent-channel-list');
+const commentListElement = document.getElementById('comment-list');
+const scrollToLatestButtonElement = document.getElementById(
+  'scroll-to-latest-button',
+);
+
+/**
+ * 保存済み設定を読み込む。無ければ既定値。
+ *
+ * @returns {object} 設定
+ */
+function loadSettings() {
+  try {
+    const savedSettings = JSON.parse(
+      localStorage.getItem(SETTINGS_STORAGE_KEY),
+    );
+    if (savedSettings && typeof savedSettings === 'object') {
+      return { ...defaultSettings, ...savedSettings };
+    }
+  } catch {
+    // 読めなければ既定値でよい。
+  }
+  return { ...defaultSettings };
+}
+
+/**
+ * 設定を保存する。
+ */
+function saveSettings() {
+  localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(settings));
+}
+
+/**
+ * 設定を画面へ反映する（CSS変数とbodyのクラス）。
+ */
+function applySettingsToScreen() {
+  const rootStyle = document.documentElement.style;
+  rootStyle.setProperty(
+    '--comment-text-color',
+    settings.textColor || '#ffffff',
+  );
+  rootStyle.setProperty(
+    '--comment-background-color',
+    settings.backgroundColor || '#000000',
+  );
+  rootStyle.setProperty('--comment-font-size', `${settings.fontSize}px`);
+  rootStyle.setProperty('--comment-font-weight', settings.fontWeight);
+  rootStyle.setProperty('--comment-gap', `${settings.commentGap}px`);
+  document.getElementById('viewer-count').hidden = !settings.showViewerCount;
+  document.getElementById('follower-count').hidden =
+    !settings.showFollowerCount;
+  document.body.classList.toggle('hide-sender-name', settings.hideSenderName);
+  document.body.classList.toggle('hide-emote', settings.hideEmote);
+
+  const speechToggleButton = document.getElementById('speech-toggle-button');
+  speechToggleButton.classList.toggle('is-active', settings.speechEnabled);
+  speechToggleButton.setAttribute(
+    'aria-pressed',
+    String(settings.speechEnabled),
+  );
+  window.kickViewer.setAlwaysOnTop(settings.alwaysOnTop);
+}
+
+/**
+ * 設定パネルの各部品へ、現在の設定値を入れる。
+ */
+function fillSettingsPanel() {
+  document.getElementById('setting-hide-name').checked =
+    settings.hideSenderName;
+  document.getElementById('setting-hide-emote').checked = settings.hideEmote;
+  document.getElementById('setting-spam-filter').checked =
+    settings.spamFilterEnabled;
+  document.getElementById('setting-always-on-top').checked =
+    settings.alwaysOnTop;
+  document.getElementById('setting-show-moderation').checked =
+    settings.showModerationMessages;
+  document.getElementById('setting-hide-bot').checked =
+    settings.hideBotComments;
+  document.getElementById('setting-extra-bot-names').value =
+    settings.extraBotNames;
+  document.getElementById('setting-show-viewer-count').checked =
+    settings.showViewerCount;
+  document.getElementById('setting-show-follower-count').checked =
+    settings.showFollowerCount;
+  document.getElementById('setting-text-color').value =
+    settings.textColor || '#ffffff';
+  document.getElementById('setting-background-color').value =
+    settings.backgroundColor || '#000000';
+  document.getElementById('setting-font-weight').value = settings.fontWeight;
+  document.getElementById('setting-font-size').value = settings.fontSize;
+  document.getElementById('setting-font-size-value').textContent =
+    `${settings.fontSize}px`;
+  document.getElementById('setting-comment-gap').value = settings.commentGap;
+  document.getElementById('setting-comment-gap-value').textContent =
+    `${settings.commentGap}px`;
+  document.getElementById('setting-speech-mode-latest').checked =
+    settings.speechMode === 'latest';
+  document.getElementById('setting-speech-mode-all').checked =
+    settings.speechMode === 'all';
+  document.getElementById('setting-speech-read-name').checked =
+    settings.speechReadName;
+  document.getElementById('setting-speech-shorten').checked =
+    settings.speechShortenLongText;
+  document.getElementById('setting-speech-volume').value =
+    settings.speechVolume;
+  document.getElementById('setting-speech-pitch').value = settings.speechPitch;
+}
+
+/**
+ * 設定パネルの変更を受け付ける配線をする。
+ * 変更は即時反映して保存する（保存ボタンは無い）。
+ */
+function wireSettingsPanel() {
+  const bindCheckbox = (elementId, settingKey) => {
+    document.getElementById(elementId).addEventListener('change', (event) => {
+      settings[settingKey] = event.target.checked;
+      saveSettings();
+      applySettingsToScreen();
+    });
+  };
+  bindCheckbox('setting-hide-name', 'hideSenderName');
+  bindCheckbox('setting-hide-emote', 'hideEmote');
+  bindCheckbox('setting-spam-filter', 'spamFilterEnabled');
+  bindCheckbox('setting-always-on-top', 'alwaysOnTop');
+  bindCheckbox('setting-show-moderation', 'showModerationMessages');
+  bindCheckbox('setting-hide-bot', 'hideBotComments');
+  bindCheckbox('setting-show-viewer-count', 'showViewerCount');
+  bindCheckbox('setting-show-follower-count', 'showFollowerCount');
+  document
+    .getElementById('setting-extra-bot-names')
+    .addEventListener('input', (event) => {
+      settings.extraBotNames = event.target.value;
+      saveSettings();
+    });
+  bindCheckbox('setting-speech-read-name', 'speechReadName');
+  bindCheckbox('setting-speech-shorten', 'speechShortenLongText');
+
+  const bindColor = (elementId, resetButtonId, settingKey) => {
+    document.getElementById(elementId).addEventListener('input', (event) => {
+      settings[settingKey] = event.target.value;
+      saveSettings();
+      applySettingsToScreen();
+    });
+    document.getElementById(resetButtonId).addEventListener('click', () => {
+      settings[settingKey] = null;
+      saveSettings();
+      fillSettingsPanel();
+      applySettingsToScreen();
+    });
+  };
+  bindColor('setting-text-color', 'setting-text-color-reset', 'textColor');
+  bindColor(
+    'setting-background-color',
+    'setting-background-color-reset',
+    'backgroundColor',
+  );
+
+  document
+    .getElementById('setting-font-weight')
+    .addEventListener('change', (event) => {
+      settings.fontWeight = event.target.value;
+      saveSettings();
+      applySettingsToScreen();
+    });
+
+  document
+    .getElementById('setting-font-size')
+    .addEventListener('input', (event) => {
+      settings.fontSize = Number(event.target.value);
+      document.getElementById('setting-font-size-value').textContent =
+        `${settings.fontSize}px`;
+      saveSettings();
+      applySettingsToScreen();
+    });
+
+  document
+    .getElementById('setting-comment-gap')
+    .addEventListener('input', (event) => {
+      settings.commentGap = Number(event.target.value);
+      document.getElementById('setting-comment-gap-value').textContent =
+        `${settings.commentGap}px`;
+      saveSettings();
+      applySettingsToScreen();
+    });
+
+  for (const radioElement of document.querySelectorAll(
+    'input[name="speech-mode"]',
+  )) {
+    radioElement.addEventListener('change', (event) => {
+      settings.speechMode = event.target.value;
+      saveSettings();
+    });
+  }
+
+  document
+    .getElementById('setting-reset')
+    .addEventListener('click', () => {
+      settings = { ...defaultSettings };
+      saveSettings();
+      fillSettingsPanel();
+      applySettingsToScreen();
+    });
+
+  document
+    .getElementById('setting-speech-volume')
+    .addEventListener('input', (event) => {
+      settings.speechVolume = Number(event.target.value);
+      saveSettings();
+    });
+  document
+    .getElementById('setting-speech-pitch')
+    .addEventListener('input', (event) => {
+      settings.speechPitch = Number(event.target.value);
+      saveSettings();
+    });
+}
+
+/**
+ * 最近見たチャンネルの一覧を読み込む。
+ *
+ * @returns {string[]} slugの並び（新しい順）
+ */
+function loadRecentChannels() {
+  try {
+    const recentChannels = JSON.parse(
+      localStorage.getItem(RECENT_CHANNELS_STORAGE_KEY),
+    );
+    if (Array.isArray(recentChannels)) {
+      return recentChannels.filter(
+        (slug) => typeof slug === 'string' && slug !== '',
+      );
+    }
+  } catch {
+    // 読めなければ空でよい。
+  }
+  return [];
+}
+
+/**
+ * 見たチャンネルを最近見た一覧の先頭へ入れる（最大8件）。
+ *
+ * @param {string} slug チャンネルslug
+ */
+function rememberRecentChannel(slug) {
+  const recentChannels = loadRecentChannels().filter(
+    (recentSlug) => recentSlug !== slug,
+  );
+  recentChannels.unshift(slug);
+  localStorage.setItem(
+    RECENT_CHANNELS_STORAGE_KEY,
+    JSON.stringify(recentChannels.slice(0, 8)),
+  );
+}
+
+/**
+ * 入力画面の「最近見たチャンネル」ボタンを描く。
+ */
+function renderRecentChannels() {
+  const recentChannels = loadRecentChannels();
+  recentChannelListElement.textContent = '';
+  recentChannelsElement.hidden = recentChannels.length === 0;
+  for (const slug of recentChannels) {
+    const channelButton = document.createElement('button');
+    channelButton.type = 'button';
+    channelButton.className = 'recent-channel-button';
+    channelButton.textContent = slug;
+    channelButton.addEventListener('click', () => {
+      channelInputElement.value = slug;
+      connectToChannel(slug);
+    });
+    recentChannelListElement.appendChild(channelButton);
+  }
+}
+
+/**
+ * 入力画面にエラーを出す。
+ *
+ * @param {string} message エラー文
+ */
+function showHomeError(message) {
+  homeErrorElement.textContent = message;
+  homeErrorElement.hidden = message === '';
+}
+
+/**
+ * 接続状態の表示を更新する。
+ *
+ * @param {string} statusText 状態の文言（空なら消す）
+ * @param {boolean} isError エラー表示にするか
+ */
+function setConnectionStatus(statusText, isError = false) {
+  const statusElement = document.getElementById('connection-status');
+  statusElement.textContent = statusText;
+  statusElement.classList.toggle('is-error', isError);
+}
+
+/**
+ * ヘッダー（チャンネル名・LIVE・視聴者数など）を描く。
+ *
+ * @param {object} channel チャンネル情報
+ */
+function renderChannelHeader(channel) {
+  document.title = `${channel.slug}｜Kick Comment Viewer`;
+  const channelIconElement = document.getElementById('channel-icon');
+  if (channel.profilePicUrl) {
+    channelIconElement.src = channel.profilePicUrl;
+    channelIconElement.hidden = false;
+  } else {
+    channelIconElement.hidden = true;
+  }
+  document.getElementById('channel-name').textContent = channel.slug;
+  document.getElementById('live-badge').hidden = !channel.livestream;
+  document.getElementById('viewer-count').textContent = channel.livestream
+    ? `👤 ${channel.livestream.viewerCount.toLocaleString('ja-JP')} 視聴者`
+    : 'オフライン';
+  document.getElementById('follower-count').textContent =
+    `${channel.followersCount.toLocaleString('ja-JP')} フォロワー`;
+
+  // 配信経過時間は1秒ごとに進める。
+  if (elapsedTimerId !== null) {
+    clearInterval(elapsedTimerId);
+    elapsedTimerId = null;
+  }
+  const elapsedElement = document.getElementById('elapsed-time');
+  const startedAtMilliseconds =
+    channel.livestream && channel.livestream.startedAt
+      ? Date.parse(channel.livestream.startedAt)
+      : NaN;
+  if (Number.isFinite(startedAtMilliseconds)) {
+    const updateElapsedTime = () => {
+      elapsedElement.textContent = formatElapsedTime(
+        (Date.now() - startedAtMilliseconds) / 1000,
+      );
+    };
+    updateElapsedTime();
+    elapsedTimerId = setInterval(updateElapsedTime, 1000);
+  } else {
+    elapsedElement.textContent = '';
+  }
+}
+
+/**
+ * コメント1件分の要素を作る。
+ *
+ * @param {{id: string, content: string, sender: {username: string, color: string|null}}} message
+ * @returns {HTMLElement} コメント行の要素
+ */
+function createCommentElement(message) {
+  const commentElement = document.createElement('div');
+  commentElement.className = 'comment';
+  if (message.id) {
+    commentElement.dataset.messageId = message.id;
+  }
+
+  const senderElement = document.createElement('span');
+  senderElement.className = 'comment-sender';
+  senderElement.textContent = message.sender.username;
+  if (message.sender.color) {
+    senderElement.style.color = message.sender.color;
+  }
+  commentElement.appendChild(senderElement);
+
+  const bodyElement = document.createElement('span');
+  bodyElement.className = 'comment-body';
+  for (const part of splitEmoteTokens(message.content)) {
+    if (part.kind === 'text') {
+      bodyElement.appendChild(document.createTextNode(part.text));
+    } else {
+      const emoteImageElement = document.createElement('img');
+      emoteImageElement.className = 'emote';
+      emoteImageElement.src =
+        `https://files.kick.com/emotes/${part.emoteId}/fullsize`;
+      emoteImageElement.alt = part.emoteName;
+      emoteImageElement.title = part.emoteName;
+      emoteImageElement.loading = 'lazy';
+      bodyElement.appendChild(emoteImageElement);
+    }
+  }
+  commentElement.appendChild(bodyElement);
+  return commentElement;
+}
+
+/**
+ * コメント一覧を最下部へスクロールする。
+ */
+function scrollCommentListToBottom() {
+  commentListElement.scrollTop = commentListElement.scrollHeight;
+  scrollToLatestButtonElement.hidden = true;
+}
+
+/**
+ * コメントを1件表示する。重複と連投規制に当たるものは出さない。
+ *
+ * @param {object} message コメント
+ * @param {{isBackfill: boolean}} options 過去分の取り込みかどうか
+ */
+function appendComment(message, options = { isBackfill: false }) {
+  if (message.id) {
+    if (displayedMessageIds.has(message.id)) {
+      return;
+    }
+    displayedMessageIds.add(message.id);
+  }
+
+  // 「非表示にする名前」はBot非表示設定とは独立に常時適用する。
+  if (isHiddenNameSender(message.sender, settings.extraBotNames)) {
+    return;
+  }
+  if (settings.hideBotComments && isBotSender(message.sender)) {
+    return;
+  }
+
+  if (
+    settings.spamFilterEnabled &&
+    !options.isBackfill &&
+    spamFilter.shouldSuppress(
+      message.sender.slug || message.sender.username,
+      message.content,
+      Date.now(),
+    )
+  ) {
+    return;
+  }
+
+  commentListElement.appendChild(createCommentElement(message));
+
+  // 行数が増えすぎたら古い方から外す。
+  while (commentListElement.childElementCount > MAX_COMMENT_ROWS) {
+    commentListElement.firstElementChild.remove();
+  }
+
+  if (shouldStickToBottom) {
+    scrollCommentListToBottom();
+  } else {
+    scrollToLatestButtonElement.hidden = false;
+  }
+
+  if (!options.isBackfill) {
+    speakComment(message);
+  }
+}
+
+/**
+ * システム行（接続状態のお知らせなど）を表示する。
+ *
+ * @param {string} text 文言
+ */
+function appendSystemRow(text) {
+  const systemRowElement = document.createElement('div');
+  systemRowElement.className = 'comment-system';
+  systemRowElement.textContent = text;
+  commentListElement.appendChild(systemRowElement);
+  if (shouldStickToBottom) {
+    scrollCommentListToBottom();
+  }
+}
+
+/**
+ * コメントを読み上げる。
+ * 新着優先モードでは、読み上げ中でも新しいコメントへ乗り換える。
+ * 全てモードでは順番に読み上げる（溜まりすぎたら古い待ちを捨てる）。
+ *
+ * @param {object} message コメント
+ */
+function speakComment(message) {
+  if (!settings.speechEnabled) {
+    return;
+  }
+  const speechText = buildSpeechText(message.content, {
+    senderName: message.sender.username,
+    readSenderName: settings.speechReadName,
+    shortenLongText: settings.speechShortenLongText,
+  });
+  if (speechText === '') {
+    return;
+  }
+
+  const utterance = new SpeechSynthesisUtterance(speechText);
+  utterance.lang = 'ja-JP';
+  utterance.volume = settings.speechVolume / 100;
+  utterance.pitch = settings.speechPitch / 100;
+  const japaneseVoice = speechSynthesis
+    .getVoices()
+    .find((voice) => voice.lang && voice.lang.startsWith('ja'));
+  if (japaneseVoice) {
+    utterance.voice = japaneseVoice;
+  }
+
+  if (settings.speechMode === 'latest') {
+    speechSynthesis.cancel();
+    speechQueueCount = 0;
+  } else if (speechQueueCount >= 20) {
+    // 全てモードでも、待ちが溜まりすぎたら新しい分は諦めて追いつく。
+    return;
+  }
+  speechQueueCount += 1;
+  const finishUtterance = () => {
+    speechQueueCount = Math.max(0, speechQueueCount - 1);
+  };
+  utterance.onend = finishUtterance;
+  utterance.onerror = finishUtterance;
+  speechSynthesis.speak(utterance);
+}
+
+/**
+ * Pusherから届いたイベントを処理する。
+ *
+ * @param {{event: string, data: string}} pusherMessage 受信したJSON
+ */
+function handlePusherMessage(pusherMessage) {
+  const eventName = pusherMessage.event;
+  let eventData = null;
+  try {
+    eventData =
+      typeof pusherMessage.data === 'string'
+        ? JSON.parse(pusherMessage.data)
+        : pusherMessage.data;
+  } catch {
+    return;
+  }
+
+  if (eventName === 'pusher:ping') {
+    if (chatSocket && chatSocket.readyState === WebSocket.OPEN) {
+      chatSocket.send(JSON.stringify({ event: 'pusher:pong', data: {} }));
+    }
+    return;
+  }
+
+  if (eventName === 'App\\Events\\ChatMessageEvent' && eventData) {
+    appendComment({
+      id: eventData.id,
+      content: eventData.content || '',
+      sender: {
+        username: eventData.sender ? eventData.sender.username : '',
+        slug: eventData.sender ? eventData.sender.slug : '',
+        color:
+          eventData.sender && eventData.sender.identity
+            ? eventData.sender.identity.color
+            : null,
+        badgeTypes:
+          eventData.sender &&
+          eventData.sender.identity &&
+          Array.isArray(eventData.sender.identity.badges)
+            ? eventData.sender.identity.badges.map((badge) => badge.type)
+            : [],
+      },
+    });
+    return;
+  }
+
+  if (eventName === 'App\\Events\\MessageDeletedEvent' && eventData) {
+    const deletedMessageId =
+      eventData.id ||
+      (eventData.message ? eventData.message.id : null) ||
+      eventData.message_id;
+    if (deletedMessageId) {
+      const deletedElement = commentListElement.querySelector(
+        `[data-message-id="${CSS.escape(deletedMessageId)}"]`,
+      );
+      if (deletedElement) {
+        deletedElement.remove();
+      }
+    }
+    return;
+  }
+
+  if (
+    (eventName === 'App\\Events\\UserBannedEvent' ||
+      eventName === 'App\\Events\\UserUnbannedEvent') &&
+    eventData
+  ) {
+    const moderationMessage = buildModerationMessage(
+      eventName === 'App\\Events\\UserBannedEvent' ? 'banned' : 'unbanned',
+      eventData,
+      Date.now(),
+    );
+    if (moderationMessage && settings.showModerationMessages) {
+      appendSystemRow(moderationMessage);
+    }
+    return;
+  }
+
+  if (eventName === 'App\\Events\\ChatroomClearEvent') {
+    commentListElement.textContent = '';
+    displayedMessageIds.clear();
+    appendSystemRow('チャットがクリアされました');
+  }
+}
+
+/**
+ * コメントのWebSocketを閉じて、再接続の予約も止める。
+ */
+function disconnectChatSocket() {
+  if (reconnectTimerId !== null) {
+    clearTimeout(reconnectTimerId);
+    reconnectTimerId = null;
+  }
+  if (socketPingTimerId !== null) {
+    clearInterval(socketPingTimerId);
+    socketPingTimerId = null;
+  }
+  if (chatSocket) {
+    chatSocket.onclose = null;
+    chatSocket.close();
+    chatSocket = null;
+  }
+}
+
+/**
+ * コメントのWebSocketへつなぐ。切れたら間隔を空けて再接続する。
+ *
+ * @param {object} channel チャンネル情報
+ */
+async function connectChatSocket(channel) {
+  disconnectChatSocket();
+  setConnectionStatus('接続中…');
+
+  const realtimeConnection = await window.kickViewer.fetchRealtimeConnection(
+    channel.channelId,
+  );
+  // 待っている間に別のチャンネルへ移っていたら、古い接続は作らない。
+  if (!currentChannel || currentChannel.channelId !== channel.channelId) {
+    return;
+  }
+
+  const socketUrl =
+    `wss://ws-${realtimeConnection.cluster}.pusher.com/app/` +
+    `${realtimeConnection.appKey}?protocol=7&client=js&version=8.4.0&flash=false`;
+  chatSocket = new WebSocket(socketUrl);
+
+  chatSocket.onopen = () => {
+    reconnectDelayMilliseconds = 1000;
+    chatSocket.send(
+      JSON.stringify({
+        event: 'pusher:subscribe',
+        data: { channel: `chatrooms.${channel.chatroomId}.v2`, auth: '' },
+      }),
+    );
+    setConnectionStatus('');
+    // Pusherの活動タイムアウト対策に、30秒ごとにpingを送る。
+    socketPingTimerId = setInterval(() => {
+      if (chatSocket && chatSocket.readyState === WebSocket.OPEN) {
+        chatSocket.send(JSON.stringify({ event: 'pusher:ping', data: {} }));
+      }
+    }, 30000);
+  };
+
+  chatSocket.onmessage = (messageEvent) => {
+    try {
+      handlePusherMessage(JSON.parse(messageEvent.data));
+    } catch {
+      // 読めない受信は無視する。
+    }
+  };
+
+  chatSocket.onclose = () => {
+    if (socketPingTimerId !== null) {
+      clearInterval(socketPingTimerId);
+      socketPingTimerId = null;
+    }
+    if (!currentChannel || currentChannel.channelId !== channel.channelId) {
+      return;
+    }
+    setConnectionStatus('再接続中…', true);
+    reconnectTimerId = setTimeout(() => {
+      connectChatSocket(channel);
+    }, reconnectDelayMilliseconds);
+    reconnectDelayMilliseconds = Math.min(
+      reconnectDelayMilliseconds * 2,
+      30000,
+    );
+  };
+
+  chatSocket.onerror = () => {
+    if (chatSocket) {
+      chatSocket.close();
+    }
+  };
+}
+
+/**
+ * チャンネルへ接続してコメント表示画面へ移る。
+ *
+ * @param {string} slug チャンネルslug
+ */
+async function connectToChannel(slug) {
+  showHomeError('');
+  connectButtonElement.disabled = true;
+  connectButtonElement.textContent = '接続中…';
+  try {
+    const channel = await window.kickViewer.resolveChannel(slug);
+    if (!channel.chatroomId) {
+      throw new Error('このチャンネルのチャットルームが見つからなかった');
+    }
+    currentChannel = channel;
+    rememberRecentChannel(channel.slug);
+
+    homeScreenElement.hidden = true;
+    commentScreenElement.hidden = false;
+    commentListElement.textContent = '';
+    displayedMessageIds.clear();
+    spamFilter.reset();
+    shouldStickToBottom = true;
+    renderChannelHeader(channel);
+
+    // 過去分を古い順に並べて先に表示し、その後で新着を受け始める。
+    try {
+      const recentMessages = await window.kickViewer.fetchRecentMessages(
+        channel.channelId,
+      );
+      for (const message of [...recentMessages].reverse()) {
+        appendComment(message, { isBackfill: true });
+      }
+      scrollCommentListToBottom();
+    } catch {
+      // 過去分が取れなくても新着表示は続ける。
+    }
+
+    await connectChatSocket(channel);
+  } catch (error) {
+    showHomeError(
+      `接続できなかったよ。チャンネルIDを確認してね。（${error.message}）`,
+    );
+  } finally {
+    connectButtonElement.disabled = false;
+    connectButtonElement.textContent = '表示する';
+  }
+}
+
+/**
+ * 入力画面へ戻る。
+ */
+function goHome() {
+  disconnectChatSocket();
+  speechSynthesis.cancel();
+  currentChannel = null;
+  document.title = 'Kick Comment Viewer';
+  commentScreenElement.hidden = true;
+  homeScreenElement.hidden = false;
+  renderRecentChannels();
+  channelInputElement.focus();
+  channelInputElement.select();
+}
+
+// ---------- 画面の配線 ----------
+
+channelFormElement.addEventListener('submit', (event) => {
+  event.preventDefault();
+  const slug = parseChannelSlug(channelInputElement.value);
+  if (!slug) {
+    showHomeError('KickのURLかチャンネルIDを入力してね。');
+    return;
+  }
+  connectToChannel(slug);
+});
+
+document.getElementById('home-button').addEventListener('click', goHome);
+
+document.getElementById('channel-name').addEventListener('click', () => {
+  if (currentChannel) {
+    window.kickViewer.openKickChannel(currentChannel.slug);
+  }
+});
+
+document
+  .getElementById('speech-toggle-button')
+  .addEventListener('click', () => {
+    settings.speechEnabled = !settings.speechEnabled;
+    if (!settings.speechEnabled) {
+      speechSynthesis.cancel();
+    }
+    saveSettings();
+    applySettingsToScreen();
+  });
+
+document
+  .getElementById('settings-toggle-button')
+  .addEventListener('click', (event) => {
+    const settingsPanelElement = document.getElementById('settings-panel');
+    settingsPanelElement.hidden = !settingsPanelElement.hidden;
+    event.currentTarget.classList.toggle(
+      'is-active',
+      !settingsPanelElement.hidden,
+    );
+    event.currentTarget.setAttribute(
+      'aria-pressed',
+      String(!settingsPanelElement.hidden),
+    );
+  });
+
+// 上へスクロールしたら自動追随を止め、最下部へ戻ったら再開する。
+commentListElement.addEventListener('scroll', () => {
+  const distanceFromBottom =
+    commentListElement.scrollHeight -
+    commentListElement.scrollTop -
+    commentListElement.clientHeight;
+  shouldStickToBottom = distanceFromBottom < 60;
+  if (shouldStickToBottom) {
+    scrollToLatestButtonElement.hidden = true;
+  }
+});
+
+scrollToLatestButtonElement.addEventListener('click', () => {
+  shouldStickToBottom = true;
+  scrollCommentListToBottom();
+});
+
+// 起動時の初期化。
+fillSettingsPanel();
+wireSettingsPanel();
+applySettingsToScreen();
+renderRecentChannels();
+const recentChannelsAtStartup = loadRecentChannels();
+if (recentChannelsAtStartup.length > 0) {
+  channelInputElement.value = recentChannelsAtStartup[0];
+}
+channelInputElement.focus();
