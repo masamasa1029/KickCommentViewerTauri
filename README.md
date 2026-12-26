@@ -1,12 +1,8 @@
 # KickCommentViewerTauri
 
 Kickのコメント表示画面を、サーバー無しでWindowsのexeから実行できるアプリです。
-[Electron版 KickCommentViewer](https://github.com/masamasa1029/KickCommentViewer) の
-画面コード（HTML/CSS/JavaScript）を流用し、実行ファイルのサイズを小さくするために
-Tauri（Rust + Windows標準のWebView2）で作り直した試作版です。
-
-Electron版はChromiumを同梱するためexeが約110MBありますが、
-Tauri版はOS標準のWebView2を使うため数MB程度になる想定です。
+Tauri（Rust + Windows標準のWebView2）で作られています。
+OS標準のWebView2を使うため、実行ファイルは数MB程度と小さく収まります。
 その代わり、WebView2ランタイムが入っていないPCでは動きません
 （Windows 11には標準搭載、Windows 10でも大半のPCに入っています）。
 
@@ -15,13 +11,25 @@ Tauri版はOS標準のWebView2を使うため数MB程度になる想定です。
 1. チャンネルのURL（例: `https://kick.com/oechan`）かチャンネルIDを入力して「表示する」を押す
 2. コメントがリアルタイムで表示されます
 
-機能はElectron版と同じです（読み上げ、名前/エモート/Bot非表示、非表示にする名前リスト、
-BAN・タイムアウト通知、視聴者数/フォロワー数表示切替、コメント間隔、最前面固定など）。
-初期設定もElectron版と同じです。
+## 機能
+
+- コメントのリアルタイム表示（過去コメントの取り込みつき）
+- 読み上げ（新着優先／全て、名前読み上げ、長文省略、音量・音程）
+- 名前非表示、エモート非表示、連投荒らし規制
+- Botのコメントを非表示（Botバッジ、KickBot、BotRix）
+- 非表示にする名前リスト（常時適用）
+- BAN・タイムアウト・解除通知（設定でオン/オフ）
+- 視聴者数・フォロワー数の表示切替
+- 文字色・背景色・文字の太さ・文字サイズ・コメント間隔の設定
+- 最前面固定、設定のリセット
+- 最近開いたチャンネルの履歴、ウィンドウの大きさと位置の保存
+
+初期設定は、名前非表示オン、BAN・タイムアウト通知オフ、
+Botのコメント非表示オン、視聴者数・フォロワー数オフです。
 
 ## 仕組み
 
-- 画面: `frontend/` のHTML/CSS/JavaScript（Electron版から流用）
+- 画面: `frontend/` のHTML/CSS/JavaScript
 - 橋渡し: `frontend/bridge.js` が `window.kickViewer` をTauriのinvokeへつなぐ
 - Rust側: `src-tauri/src/lib.rs` がKickのJSON窓口への問い合わせとウィンドウ制御を行う
 - コメント本体は画面側がKick（Pusher）のWebSocketへ直接接続する
