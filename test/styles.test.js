@@ -47,3 +47,14 @@ test('styles.css: リンク色の初期値はグレーでCSS変数を使う', ()
     /\.comment-body a\.comment-link\s*\{\s*color:\s*var\(--comment-link-color\);/,
   );
 });
+
+test('styles.css: 削除されたコメントの取り消し線表示がある', () => {
+  const stylesText = fs.readFileSync(
+    path.join(__dirname, '..', 'frontend', 'styles.css'),
+    'utf8',
+  );
+  assert.match(
+    stylesText,
+    /body\.deleted-comment-strikethrough \.comment\.is-deleted \.comment-body \{\s*text-decoration:\s*line-through;/s,
+  );
+});

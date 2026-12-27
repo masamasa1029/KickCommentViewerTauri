@@ -414,6 +414,16 @@ body.hide-emote .comment-body img.emote {
   display: none;
 }
 
+/* 削除されたコメントを取り消し線で残す設定のときだけ効く。 */
+body.deleted-comment-strikethrough .comment.is-deleted {
+  opacity: 0.55;
+}
+
+body.deleted-comment-strikethrough .comment.is-deleted .comment-sender,
+body.deleted-comment-strikethrough .comment.is-deleted .comment-body {
+  text-decoration: line-through;
+}
+
 .comment-system {
   margin-bottom: var(--comment-gap);
   font-size: calc(var(--comment-font-size) * 0.8);

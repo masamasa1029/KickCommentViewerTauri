@@ -48,6 +48,7 @@ const defaultSettings = {
   showViewerCount: false, // ヘッダーの視聴者数
   showFollowerCount: false, // ヘッダーのフォロワー数
   smoothScroll: false, // 新着への自動スクロールを滑らかにする
+  deletedCommentMode: 'hide', // 削除されたコメント: 'hide'/'show'/'strikethrough'
   speechEnabled: false,
   speechMode: 'latest', // 'latest'（新着優先）か 'all'（全て）
   speechReadName: false,
@@ -135,6 +136,18 @@ function applySettingsToScreen() {
     !settings.showFollowerCount;
   document.body.classList.toggle('hide-sender-name', settings.hideSenderName);
   document.body.classList.toggle('hide-emote', settings.hideEmote);
+  document.body.classList.toggle(
+    'deleted-comment-strikethrough',
+    settings.deletedCommentMode === 'strikethrough',
+  );
+  if (settings.deletedCommentMode === 'hide') {
+    // 表示・取り消し線で残していた削除済みコメントも、非表示へ切り替えたら消す。
+    for (const deletedElement of commentListElement.querySelectorAll(
+      '.comment.is-deleted',
+    )) {
+      deletedElement.remove();
+    }
+  }
 
   const speechToggleButton = document.getElementById('speech-toggle-button');
   speechToggleButton.classList.toggle('is-active', settings.speechEnabled);
@@ -175,6 +188,8 @@ function fillSettingsPanel() {
     settings.showFollowerCount;
   document.getElementById('setting-smooth-scroll').checked =
     settings.smoothScroll;
+  document.getElementById('setting-deleted-comment-mode').value =
+    settings.deletedCommentMode;
   document.getElementById('setting-text-color').value =
     settings.textColor || '#ffffff';
   document.getElementById('setting-background-color').value =
@@ -222,6 +237,13 @@ function wireSettingsPanel() {
   bindCheckbox('setting-show-viewer-count', 'showViewerCount');
   bindCheckbox('setting-show-follower-count', 'showFollowerCount');
   bindCheckbox('setting-smooth-scroll', 'smoothScroll');
+  document
+    .getElementById('setting-deleted-comment-mode')
+    .addEventListener('change', (event) => {
+      settings.deletedCommentMode = event.target.value;
+      saveSettings();
+      applySettingsToScreen();
+    });
   document
     .getElementById('setting-extra-bot-names')
     .addEventListener('input', (event) => {
@@ -739,7 +761,13 @@ function handlePusherMessage(pusherMessage) {
         `[data-message-id="${CSS.escape(deletedMessageId)}"]`,
       );
       if (deletedElement) {
-        deletedElement.remove();
+        if (settings.deletedCommentMode === 'hide') {
+          deletedElement.remove();
+        } else {
+          // 表示・取り消し線のどちらでも印だけ付けておく。
+          // 見た目はbodyのクラスで切り替わるため、設定変更にも追随できる。
+          deletedElement.classList.add('is-deleted');
+        }
       }
     }
     return;
