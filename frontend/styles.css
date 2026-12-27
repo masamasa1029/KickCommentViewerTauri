@@ -68,6 +68,13 @@ button {
   line-height: 1.6;
 }
 
+.home-note {
+  margin: 28px 0 0;
+  color: #888888;
+  font-size: 12px;
+  line-height: 1.6;
+}
+
 #channel-form {
   display: flex;
   gap: 8px;

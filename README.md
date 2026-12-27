@@ -14,6 +14,7 @@ OS標準のWebView2を使うため、実行ファイルは数MB程度と小さ�
 ## Web版
 
 ブラウザでそのまま使えるWeb版もあります（スマホでも開けます）。
+非公式ツールであり、Kickとは関係ありません。
 
 <https://masamasa1029.github.io/KickCommentViewerTauri/>
 
