@@ -16,7 +16,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tauri::WebviewWindow;
 use tauri_plugin_opener::OpenerExt;
 
-const APP_USER_AGENT: &str = "KickCommentViewerTauri/0.1.4";
+const APP_USER_AGENT: &str = "KickCommentViewerTauri/0.1.5";
 /// Kickが接続先を教えてくれる窓口が使えないときの予備の接続先。
 /// 2026-10にKickが切り替えたPusherアプリ（クラスタus2）。
 const FALLBACK_PUSHER_APP_KEY: &str = "34bf7a0ff419a2a775b9";
