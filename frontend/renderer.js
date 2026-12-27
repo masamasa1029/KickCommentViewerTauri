@@ -48,7 +48,7 @@ const defaultSettings = {
   showViewerCount: false, // ヘッダーの視聴者数
   showFollowerCount: false, // ヘッダーのフォロワー数
   smoothScroll: false, // 新着への自動スクロールを滑らかにする
-  deletedCommentMode: 'hide', // 削除されたコメント: 'hide'/'show'/'strikethrough'
+  deletedCommentMode: 'strikethrough', // 削除されたコメント: 'hide'/'show'/'strikethrough'
   speechEnabled: false,
   speechMode: 'latest', // 'latest'（新着優先）か 'all'（全て）
   speechReadName: false,
