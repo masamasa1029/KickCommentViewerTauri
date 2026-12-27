@@ -892,6 +892,25 @@ function stopChannelRefresh() {
 }
 
 /**
+ * Web版で、アドレス欄のチャンネル指定（?channel=slug）を更新する。
+ * ブックマークやリンク共有で、同じチャンネルをそのまま開けるようにする。
+ *
+ * @param {string|null} slug チャンネルslug。nullなら指定を消す
+ */
+function updateWebUrlChannel(slug) {
+  if (!window.kickViewer.isWebVersion) {
+    return;
+  }
+  const url = new URL(window.location.href);
+  if (slug) {
+    url.searchParams.set('channel', slug);
+  } else {
+    url.searchParams.delete('channel');
+  }
+  window.history.replaceState(null, '', url);
+}
+
+/**
  * チャンネルへ接続してコメント表示画面へ移る。
  *
  * @param {string} slug チャンネルslug
@@ -907,6 +926,7 @@ async function connectToChannel(slug) {
     }
     currentChannel = channel;
     rememberRecentChannel(channel.slug);
+    updateWebUrlChannel(channel.slug);
 
     homeScreenElement.hidden = true;
     commentScreenElement.hidden = false;
@@ -950,6 +970,7 @@ function goHome() {
   stopChannelRefresh();
   speechSynthesis.cancel();
   currentChannel = null;
+  updateWebUrlChannel(null);
   document.title = 'Kick Comment Viewer';
   commentScreenElement.hidden = true;
   homeScreenElement.hidden = false;
@@ -1057,6 +1078,10 @@ scrollToLatestButtonElement.addEventListener('click', () => {
 });
 
 // 起動時の初期化。
+if (window.kickViewer.isWebVersion) {
+  // 最前面固定はブラウザではできないため、設定項目自体を隠す。
+  document.getElementById('setting-always-on-top-label').hidden = true;
+}
 fillSettingsPanel();
 wireSettingsPanel();
 applySettingsToScreen();
@@ -1066,3 +1091,14 @@ if (recentChannelsAtStartup.length > 0) {
   channelInputElement.value = recentChannelsAtStartup[0];
 }
 channelInputElement.focus();
+
+// Web版でアドレスに ?channel=slug が付いていたら、そのまま接続する。
+if (window.kickViewer.isWebVersion) {
+  const channelSlugFromUrl = parseChannelSlug(
+    new URLSearchParams(window.location.search).get('channel') || '',
+  );
+  if (channelSlugFromUrl) {
+    channelInputElement.value = channelSlugFromUrl;
+    connectToChannel(channelSlugFromUrl);
+  }
+}

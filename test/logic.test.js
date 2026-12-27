@@ -17,6 +17,8 @@ const {
   isBotSender,
   isHiddenNameSender,
   calculateSmoothScrollTop,
+  normalizeChannelInfo,
+  normalizeRecentMessages,
 } = require('../frontend/logic.js');
 
 test('parseChannelSlug: URLとslugの両方を受け付ける', () => {
@@ -186,4 +188,68 @@ test('calculateSmoothScrollTop: 行き過ぎずに最下部へ寄る', () => {
     scrollTop = nextScrollTop;
   }
   assert.equal(scrollTop, 100);
+});
+
+test('normalizeChannelInfo: Kickの応答を画面側の形へそろえる', () => {
+  const channel = normalizeChannelInfo({
+    id: 123,
+    slug: 'oechan',
+    followers_count: '4567',
+    user: { username: 'oechan', profile_pic: 'https://files.kick.com/x.webp' },
+    chatroom: { id: 789 },
+    livestream: { viewer_count: '321', created_at: '2026-12-26 13:06:59' },
+  });
+  assert.deepEqual(channel, {
+    channelId: 123,
+    chatroomId: 789,
+    slug: 'oechan',
+    username: 'oechan',
+    profilePicUrl: 'https://files.kick.com/x.webp',
+    followersCount: 4567,
+    livestream: { viewerCount: 321, startedAt: '2026-12-26T13:06:59Z' },
+  });
+  // 配信していない・欠けている項目があっても落ちない。
+  const offlineChannel = normalizeChannelInfo({ slug: 'someone' });
+  assert.equal(offlineChannel.livestream, null);
+  assert.equal(offlineChannel.username, 'someone');
+  assert.equal(offlineChannel.followersCount, 0);
+  assert.equal(offlineChannel.chatroomId, null);
+});
+
+test('normalizeRecentMessages: Kickの応答を画面側の形へそろえる', () => {
+  const messages = normalizeRecentMessages({
+    data: {
+      messages: [
+        {
+          id: 'message-1',
+          content: '草[emote:123:KEKW]',
+          created_at: '2026-12-27T00:00:00Z',
+          sender: {
+            username: 'taro',
+            slug: 'taro',
+            identity: {
+              color: '#53fc18',
+              badges: [{ type: 'subscriber' }, { type: 'bot' }, {}],
+            },
+          },
+        },
+        { id: 'message-2' },
+      ],
+    },
+  });
+  assert.deepEqual(messages[0], {
+    id: 'message-1',
+    content: '草[emote:123:KEKW]',
+    createdAt: '2026-12-27T00:00:00Z',
+    sender: {
+      username: 'taro',
+      slug: 'taro',
+      color: '#53fc18',
+      badgeTypes: ['subscriber', 'bot'],
+    },
+  });
+  assert.equal(messages[1].content, '');
+  assert.equal(messages[1].sender.username, '');
+  assert.deepEqual(normalizeRecentMessages(null), []);
+  assert.deepEqual(normalizeRecentMessages({}), []);
 });

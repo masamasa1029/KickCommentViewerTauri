@@ -328,6 +328,118 @@ function calculateSmoothScrollTop(
   return nextScrollTop;
 }
 
+/**
+ * Kickの応答の値を数値として読む。文字列で返る項目にも対応する。
+ *
+ * @param {*} value Kickの応答の値
+ * @returns {number} 数値。読めなければ0
+ */
+function readNumberValue(value) {
+  const numberValue = Number(value);
+  return Number.isFinite(numberValue) ? numberValue : 0;
+}
+
+/**
+ * 配信開始時刻を、タイムゾーン付きのISO形式へそろえる。
+ *
+ * Kickは「2026-12-26 13:06:59」のようなUTC時刻を
+ * タイムゾーン表記なしで返すため、そのまま解釈すると
+ * 日本時間のPCでは9時間ずれてしまう。
+ *
+ * @param {*} startedAt Kickの応答の配信開始時刻
+ * @returns {string|null} ISO形式の時刻。無ければnull
+ */
+function normalizeStartedAt(startedAt) {
+  if (typeof startedAt !== 'string' || startedAt === '') {
+    return null;
+  }
+  // 「YYYY-MM-DD HH:mm:ss」形式（19文字）だけを変換する。
+  if (startedAt.length === 19 && startedAt[10] === ' ') {
+    return `${startedAt.slice(0, 10)}T${startedAt.slice(11)}Z`;
+  }
+  return startedAt;
+}
+
+/**
+ * Kickのチャンネル情報の応答を、画面側で使う形へそろえる。
+ * exe版ではRust側が同じ変換をしているため、Web版の橋渡しで使う。
+ *
+ * @param {object} rawChannel Kickの応答（チャンネル情報）
+ * @returns {object} 画面側で使うチャンネル情報
+ */
+function normalizeChannelInfo(rawChannel) {
+  const channel = rawChannel && typeof rawChannel === 'object' ? rawChannel : {};
+  const user = channel.user && typeof channel.user === 'object' ? channel.user : {};
+  const chatroom =
+    channel.chatroom && typeof channel.chatroom === 'object'
+      ? channel.chatroom
+      : {};
+  const rawLivestream =
+    channel.livestream && typeof channel.livestream === 'object'
+      ? channel.livestream
+      : null;
+  return {
+    channelId: channel.id ?? null,
+    chatroomId: chatroom.id ?? null,
+    slug: channel.slug ?? null,
+    username: typeof user.username === 'string' ? user.username : channel.slug,
+    profilePicUrl: user.profile_pic ?? null,
+    followersCount: readNumberValue(channel.followers_count),
+    livestream: rawLivestream
+      ? {
+          viewerCount: readNumberValue(rawLivestream.viewer_count),
+          startedAt: normalizeStartedAt(
+            rawLivestream.created_at ||
+              rawLivestream.start_time ||
+              rawLivestream.started_at,
+          ),
+        }
+      : null,
+  };
+}
+
+/**
+ * Kickの過去コメントの応答を、画面側で使う形へそろえる。
+ * exe版ではRust側が同じ変換をしているため、Web版の橋渡しで使う。
+ *
+ * @param {object} rawResult Kickの応答（過去コメント）
+ * @returns {object[]} 画面側で使うコメントの並び（新しい順のまま）
+ */
+function normalizeRecentMessages(rawResult) {
+  const rawMessages =
+    rawResult &&
+    rawResult.data &&
+    Array.isArray(rawResult.data.messages)
+      ? rawResult.data.messages
+      : [];
+  return rawMessages.map((rawMessage) => {
+    const message =
+      rawMessage && typeof rawMessage === 'object' ? rawMessage : {};
+    const sender =
+      message.sender && typeof message.sender === 'object'
+        ? message.sender
+        : {};
+    const identity =
+      sender.identity && typeof sender.identity === 'object'
+        ? sender.identity
+        : {};
+    const badges = Array.isArray(identity.badges) ? identity.badges : [];
+    return {
+      id: message.id ?? null,
+      content: typeof message.content === 'string' ? message.content : '',
+      createdAt: message.created_at ?? null,
+      sender: {
+        username: typeof sender.username === 'string' ? sender.username : '',
+        slug: typeof sender.slug === 'string' ? sender.slug : '',
+        color: identity.color ?? null,
+        badgeTypes: badges
+          .map((badge) => (badge && typeof badge === 'object' ? badge.type : null))
+          .filter((badgeType) => typeof badgeType === 'string'),
+      },
+    };
+  });
+}
+
 // ブラウザ（renderer）ではwindowへ、Node（テスト）ではmoduleへ渡す。
 const logicExports = {
   parseChannelSlug,
@@ -340,6 +452,8 @@ const logicExports = {
   isBotSender,
   isHiddenNameSender,
   calculateSmoothScrollTop,
+  normalizeChannelInfo,
+  normalizeRecentMessages,
 };
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = logicExports;

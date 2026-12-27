@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta http-equiv="Content-Security-Policy"
-        content="default-src 'self'; img-src 'self' https://files.kick.com https://ext.cdn.kick.com data:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src ipc: http://ipc.localhost wss://ws-us2.pusher.com wss://*.pusher.com">
+        content="default-src 'self'; img-src 'self' https://files.kick.com https://ext.cdn.kick.com data:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src ipc: http://ipc.localhost https://kick.com wss://ws-us2.pusher.com wss://*.pusher.com">
   <title>Kick Comment Viewer</title>
   <link rel="stylesheet" href="styles.css">
 </head>
@@ -61,7 +61,7 @@
         <label><input type="checkbox" id="setting-hide-name"> 名前非表示</label>
         <label><input type="checkbox" id="setting-hide-emote"> エモート非表示</label>
         <label><input type="checkbox" id="setting-spam-filter"> 連投荒らし規制</label>
-        <label><input type="checkbox" id="setting-always-on-top"> 最前面に表示</label>
+        <label id="setting-always-on-top-label"><input type="checkbox" id="setting-always-on-top"> 最前面に表示</label>
         <label><input type="checkbox" id="setting-show-moderation"> BAN・タイムアウト通知</label>
         <label><input type="checkbox" id="setting-hide-bot"> Botのコメントを非表示</label>
         <label><input type="checkbox" id="setting-show-viewer-count"> 視聴者数を表示</label>
@@ -123,8 +123,8 @@
     <button id="scroll-to-latest-button" type="button" hidden>最新へ ↓</button>
   </section>
 
-  <script src="bridge.js"></script>
   <script src="logic.js"></script>
+  <script src="bridge.js"></script>
   <script src="renderer.js"></script>
 </body>
 </html>
