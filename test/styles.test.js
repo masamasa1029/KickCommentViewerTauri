@@ -19,3 +19,19 @@ test('styles.css: hidden属性がdisplay指定より優先される', () => {
   );
   assert.match(stylesText, /\[hidden\]\s*\{\s*display:\s*none\s*!important;/);
 });
+
+test('styles.css: コメント一覧のスクロールバーが細くて暗い', () => {
+  const stylesText = fs.readFileSync(
+    path.join(__dirname, '..', 'frontend', 'styles.css'),
+    'utf8',
+  );
+  assert.match(stylesText, /scrollbar-width:\s*thin;/);
+  assert.match(
+    stylesText,
+    /#comment-list::-webkit-scrollbar\s*\{\s*width:\s*8px;/,
+  );
+  assert.match(
+    stylesText,
+    /#comment-list::-webkit-scrollbar-thumb\s*\{\s*background:\s*#3f3f3f;/,
+  );
+});

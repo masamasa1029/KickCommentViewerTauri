@@ -349,6 +349,27 @@ button {
   overflow-y: auto;
   padding: 10px 14px 16px;
   background: var(--comment-background-color);
+  /* 細くて暗いスクロールバー。標準プロパティはFirefox用、
+     ::-webkit-scrollbar はWebView2やChrome・Safari用。 */
+  scrollbar-width: thin;
+  scrollbar-color: #3f3f3f transparent;
+}
+
+#comment-list::-webkit-scrollbar {
+  width: 8px;
+}
+
+#comment-list::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+#comment-list::-webkit-scrollbar-thumb {
+  background: #3f3f3f;
+  border-radius: 4px;
+}
+
+#comment-list::-webkit-scrollbar-thumb:hover {
+  background: #5a5a5a;
 }
 
 .comment {
