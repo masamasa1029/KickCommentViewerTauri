@@ -11,6 +11,8 @@
  *                トークン（目印の文字列）で届く。
  *   連投規制   : 同じ人の同じ文の繰り返しや、短時間の大量投稿を
  *                表示から外す仕組み。
+ *   滑らかスクロール : 新着コメントへ一覧を一気に飛ばさず、
+ *                少しずつ最下部へ寄せていく表示方法。
  *
  * このファイルは画面（renderer）とテストの両方から使えるよう、
  * DOMに触らない純粋な関数だけを置く。
@@ -292,6 +294,40 @@ function isHiddenNameSender(sender, hiddenNamesText) {
   return senderNames.some((name) => hiddenNames.has(name));
 }
 
+/**
+ * 滑らかスクロールの次の位置を計算する。
+ *
+ * 残りの距離に対して一定割合だけ進むため、最初は速く、
+ * 最下部へ近づくほどゆっくりになる（行き過ぎることはない）。
+ * 新着が途中で増えて目標位置が伸びても、そのまま追いかけ続けられる。
+ *
+ * @param {number} currentScrollTop 現在のスクロール位置（px）
+ * @param {number} targetScrollTop 目標のスクロール位置（px）
+ * @param {number} elapsedMilliseconds 前回の描画からの経過時間（ミリ秒）
+ * @returns {number} 次のスクロール位置（px）
+ */
+function calculateSmoothScrollTop(
+  currentScrollTop,
+  targetScrollTop,
+  elapsedMilliseconds,
+) {
+  const remainingDistance = targetScrollTop - currentScrollTop;
+  if (Math.abs(remainingDistance) <= 0.5) {
+    return targetScrollTop;
+  }
+  // 描画が長く止まっていた場合でも、一気に飛ばないよう経過時間を抑える。
+  const cappedElapsedMilliseconds = Math.min(
+    Math.max(elapsedMilliseconds, 0),
+    50,
+  );
+  const progressRatio = 1 - Math.exp(-cappedElapsedMilliseconds / 90);
+  const nextScrollTop = currentScrollTop + remainingDistance * progressRatio;
+  if (Math.abs(targetScrollTop - nextScrollTop) <= 0.5) {
+    return targetScrollTop;
+  }
+  return nextScrollTop;
+}
+
 // ブラウザ（renderer）ではwindowへ、Node（テスト）ではmoduleへ渡す。
 const logicExports = {
   parseChannelSlug,
@@ -303,6 +339,7 @@ const logicExports = {
   buildModerationMessage,
   isBotSender,
   isHiddenNameSender,
+  calculateSmoothScrollTop,
 };
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = logicExports;

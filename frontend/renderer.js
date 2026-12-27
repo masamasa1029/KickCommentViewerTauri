@@ -23,6 +23,7 @@ const {
   buildModerationMessage,
   isBotSender,
   isHiddenNameSender,
+  calculateSmoothScrollTop,
 } = window.KickViewerLogic;
 
 const MAX_COMMENT_ROWS = 500;
@@ -44,6 +45,7 @@ const defaultSettings = {
   extraBotNames: '', // 追加でBot扱いする名前（カンマ区切り）
   showViewerCount: false, // ヘッダーの視聴者数
   showFollowerCount: false, // ヘッダーのフォロワー数
+  smoothScroll: false, // 新着への自動スクロールを滑らかにする
   speechEnabled: false,
   speechMode: 'latest', // 'latest'（新着優先）か 'all'（全て）
   speechReadName: false,
@@ -61,6 +63,8 @@ let socketPingTimerId = null;
 let elapsedTimerId = null;
 let channelRefreshTimerId = null;
 let shouldStickToBottom = true;
+let smoothScrollAnimationFrameId = null;
+let smoothScrollLastTimestamp = null;
 const spamFilter = createSpamFilter();
 const displayedMessageIds = new Set();
 let speechQueueCount = 0;
@@ -132,6 +136,13 @@ function applySettingsToScreen() {
     'aria-pressed',
     String(settings.speechEnabled),
   );
+  if (!settings.smoothScroll && smoothScrollAnimationFrameId !== null) {
+    // 滑らかスクロールを切ったら、途中の動きを止めて最下部へ合わせる。
+    cancelSmoothScroll();
+    if (shouldStickToBottom) {
+      commentListElement.scrollTop = commentListElement.scrollHeight;
+    }
+  }
   window.kickViewer.setAlwaysOnTop(settings.alwaysOnTop);
 }
 
@@ -156,6 +167,8 @@ function fillSettingsPanel() {
     settings.showViewerCount;
   document.getElementById('setting-show-follower-count').checked =
     settings.showFollowerCount;
+  document.getElementById('setting-smooth-scroll').checked =
+    settings.smoothScroll;
   document.getElementById('setting-text-color').value =
     settings.textColor || '#ffffff';
   document.getElementById('setting-background-color').value =
@@ -200,6 +213,7 @@ function wireSettingsPanel() {
   bindCheckbox('setting-hide-bot', 'hideBotComments');
   bindCheckbox('setting-show-viewer-count', 'showViewerCount');
   bindCheckbox('setting-show-follower-count', 'showFollowerCount');
+  bindCheckbox('setting-smooth-scroll', 'smoothScroll');
   document
     .getElementById('setting-extra-bot-names')
     .addEventListener('input', (event) => {
@@ -475,11 +489,77 @@ function createCommentElement(message) {
 }
 
 /**
- * コメント一覧を最下部へスクロールする。
+ * 進行中の滑らかスクロールを止める。
  */
-function scrollCommentListToBottom() {
-  commentListElement.scrollTop = commentListElement.scrollHeight;
+function cancelSmoothScroll() {
+  if (smoothScrollAnimationFrameId !== null) {
+    cancelAnimationFrame(smoothScrollAnimationFrameId);
+    smoothScrollAnimationFrameId = null;
+  }
+  smoothScrollLastTimestamp = null;
+}
+
+/**
+ * 滑らかスクロールを1コマ進める。
+ * 目標位置は毎コマ計算し直すため、途中で新着が増えても追いかけ続けられる。
+ *
+ * @param {number} timestamp requestAnimationFrameが渡す時刻（ミリ秒）
+ */
+function advanceSmoothScroll(timestamp) {
+  const elapsedMilliseconds =
+    smoothScrollLastTimestamp === null
+      ? 16
+      : timestamp - smoothScrollLastTimestamp;
+  smoothScrollLastTimestamp = timestamp;
+
+  const targetScrollTop =
+    commentListElement.scrollHeight - commentListElement.clientHeight;
+  const nextScrollTop = calculateSmoothScrollTop(
+    commentListElement.scrollTop,
+    targetScrollTop,
+    elapsedMilliseconds,
+  );
+  commentListElement.scrollTop = nextScrollTop;
+
+  if (Math.abs(targetScrollTop - nextScrollTop) <= 0.5) {
+    cancelSmoothScroll();
+    return;
+  }
+  smoothScrollAnimationFrameId = requestAnimationFrame(advanceSmoothScroll);
+}
+
+/**
+ * コメント一覧を最下部へスクロールする。
+ * 滑らかスクロールが有効なら少しずつ寄せ、無効なら一気に合わせる。
+ *
+ * @param {{instant: boolean}} options instantがtrueなら設定によらず一気に合わせる
+ *   （接続直後の過去コメント表示など、途中経過を見せる必要がない場面用）
+ */
+function scrollCommentListToBottom(options = { instant: false }) {
   scrollToLatestButtonElement.hidden = true;
+  if (!settings.smoothScroll || options.instant) {
+    cancelSmoothScroll();
+    commentListElement.scrollTop = commentListElement.scrollHeight;
+    return;
+  }
+
+  const targetScrollTop =
+    commentListElement.scrollHeight - commentListElement.clientHeight;
+  const distanceFromBottom = targetScrollTop - commentListElement.scrollTop;
+  if (distanceFromBottom <= 0.5) {
+    cancelSmoothScroll();
+    commentListElement.scrollTop = targetScrollTop;
+    return;
+  }
+  if (distanceFromBottom > commentListElement.clientHeight) {
+    // 1画面より遠いときは、途中を全部流さず1画面手前まで飛んでから寄せる。
+    commentListElement.scrollTop =
+      targetScrollTop - commentListElement.clientHeight;
+  }
+  if (smoothScrollAnimationFrameId === null) {
+    smoothScrollLastTimestamp = null;
+    smoothScrollAnimationFrameId = requestAnimationFrame(advanceSmoothScroll);
+  }
 }
 
 /**
@@ -524,7 +604,8 @@ function appendComment(message, options = { isBackfill: false }) {
   }
 
   if (shouldStickToBottom) {
-    scrollCommentListToBottom();
+    // 過去コメントの取り込みでは、途中経過を見せず最下部へ合わせる。
+    scrollCommentListToBottom({ instant: options.isBackfill });
   } else {
     scrollToLatestButtonElement.hidden = false;
   }
@@ -844,7 +925,7 @@ async function connectToChannel(slug) {
       for (const message of [...recentMessages].reverse()) {
         appendComment(message, { isBackfill: true });
       }
-      scrollCommentListToBottom();
+      scrollCommentListToBottom({ instant: true });
     } catch {
       // 過去分が取れなくても新着表示は続ける。
     }
@@ -864,6 +945,7 @@ async function connectToChannel(slug) {
  * 入力画面へ戻る。
  */
 function goHome() {
+  cancelSmoothScroll();
   disconnectChatSocket();
   stopChannelRefresh();
   speechSynthesis.cancel();
@@ -923,7 +1005,12 @@ document
   });
 
 // 上へスクロールしたら自動追随を止め、最下部へ戻ったら再開する。
+// 滑らかスクロール中はまだ最下部に着いていないため、
+// その途中の位置で自動追随を止めてしまわないよう判定しない。
 commentListElement.addEventListener('scroll', () => {
+  if (smoothScrollAnimationFrameId !== null) {
+    return;
+  }
   const distanceFromBottom =
     commentListElement.scrollHeight -
     commentListElement.scrollTop -
@@ -931,6 +1018,36 @@ commentListElement.addEventListener('scroll', () => {
   shouldStickToBottom = distanceFromBottom < 60;
   if (shouldStickToBottom) {
     scrollToLatestButtonElement.hidden = true;
+  }
+});
+
+// 本人がホイール・タッチ・スクロールバーで動かし始めたら、
+// 滑らかスクロールは譲って止める（その後の位置で自動追随を判定する）。
+function stopSmoothScrollForManualScroll() {
+  if (smoothScrollAnimationFrameId === null) {
+    return;
+  }
+  cancelSmoothScroll();
+  const distanceFromBottom =
+    commentListElement.scrollHeight -
+    commentListElement.scrollTop -
+    commentListElement.clientHeight;
+  shouldStickToBottom = distanceFromBottom < 60;
+  scrollToLatestButtonElement.hidden = shouldStickToBottom;
+}
+commentListElement.addEventListener('wheel', stopSmoothScrollForManualScroll, {
+  passive: true,
+});
+commentListElement.addEventListener(
+  'touchstart',
+  stopSmoothScrollForManualScroll,
+  { passive: true },
+);
+commentListElement.addEventListener('pointerdown', (event) => {
+  // スクロールバーを掴んだときだけ止める。コメント中のリンクを
+  // 押しただけで自動追随が止まらないようにするため。
+  if (event.target === commentListElement) {
+    stopSmoothScrollForManualScroll();
   }
 });
 

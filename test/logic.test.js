@@ -16,6 +16,7 @@ const {
   buildModerationMessage,
   isBotSender,
   isHiddenNameSender,
+  calculateSmoothScrollTop,
 } = require('../frontend/logic.js');
 
 test('parseChannelSlug: URLとslugの両方を受け付ける', () => {
@@ -166,4 +167,23 @@ test('splitTextWithUrls: URLをリンク部品に分ける', () => {
   assert.deepEqual(splitTextWithUrls('URLなし'), [
     { kind: 'text', text: 'URLなし' },
   ]);
+});
+
+test('calculateSmoothScrollTop: 行き過ぎずに最下部へ寄る', () => {
+  // 1コマでは目標まで届かず、途中まで進む。
+  const firstStep = calculateSmoothScrollTop(0, 100, 16);
+  assert.ok(firstStep > 0 && firstStep < 100);
+  // 経過時間が長くても一気に飛ばない（上限で抑えられる）。
+  assert.ok(calculateSmoothScrollTop(0, 100, 10000) < 100);
+  // 目標に十分近ければぴったり合わせる。
+  assert.equal(calculateSmoothScrollTop(99.8, 100, 16), 100);
+  assert.equal(calculateSmoothScrollTop(100, 100, 16), 100);
+  // 繰り返し進めると単調に近づいて到達する。
+  let scrollTop = 0;
+  for (let frame = 0; frame < 100 && scrollTop < 100; frame += 1) {
+    const nextScrollTop = calculateSmoothScrollTop(scrollTop, 100, 16);
+    assert.ok(nextScrollTop > scrollTop && nextScrollTop <= 100);
+    scrollTop = nextScrollTop;
+  }
+  assert.equal(scrollTop, 100);
 });
