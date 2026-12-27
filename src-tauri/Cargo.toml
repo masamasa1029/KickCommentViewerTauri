@@ -1,6 +1,6 @@
 [package]
 name = "kick-comment-viewer-tauri"
-version = "0.1.6"
+version = "0.1.7"
 description = "Kickのコメント表示画面（Tauri版、サーバー不要）"
 edition = "2021"
 

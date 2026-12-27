@@ -5,6 +5,7 @@
 :root {
   --comment-text-color: #ffffff;
   --comment-background-color: #000000;
+  --comment-link-color: #aaaaaa;
   --comment-font-size: 18px;
   --comment-font-weight: normal;
   --comment-gap: 12px;
@@ -397,7 +398,7 @@ body.hide-sender-name .comment-sender {
 }
 
 .comment-body a.comment-link {
-  color: #53fc18;
+  color: var(--comment-link-color);
   text-decoration: underline;
   word-break: break-all;
   cursor: pointer;

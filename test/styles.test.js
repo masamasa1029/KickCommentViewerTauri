@@ -35,3 +35,15 @@ test('styles.css: コメント一覧のスクロールバーが細くて暗い',
     /#comment-list::-webkit-scrollbar-thumb\s*\{\s*background:\s*#3f3f3f;/,
   );
 });
+
+test('styles.css: リンク色の初期値はグレーでCSS変数を使う', () => {
+  const stylesText = fs.readFileSync(
+    path.join(__dirname, '..', 'frontend', 'styles.css'),
+    'utf8',
+  );
+  assert.match(stylesText, /--comment-link-color:\s*#aaaaaa;/);
+  assert.match(
+    stylesText,
+    /\.comment-body a\.comment-link\s*\{\s*color:\s*var\(--comment-link-color\);/,
+  );
+});

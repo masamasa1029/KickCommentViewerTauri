@@ -37,6 +37,7 @@ const defaultSettings = {
   alwaysOnTop: false,
   textColor: null, // nullなら初期色（白）
   backgroundColor: null, // nullなら初期色（黒）
+  linkColor: null, // nullなら初期色（グレー）
   fontWeight: 'normal',
   fontSize: 18,
   commentGap: 12, // コメント同士の間隔（px）
@@ -121,6 +122,10 @@ function applySettingsToScreen() {
     '--comment-background-color',
     settings.backgroundColor || '#000000',
   );
+  rootStyle.setProperty(
+    '--comment-link-color',
+    settings.linkColor || '#aaaaaa',
+  );
   rootStyle.setProperty('--comment-font-size', `${settings.fontSize}px`);
   rootStyle.setProperty('--comment-font-weight', settings.fontWeight);
   rootStyle.setProperty('--comment-gap', `${settings.commentGap}px`);
@@ -173,6 +178,8 @@ function fillSettingsPanel() {
     settings.textColor || '#ffffff';
   document.getElementById('setting-background-color').value =
     settings.backgroundColor || '#000000';
+  document.getElementById('setting-link-color').value =
+    settings.linkColor || '#aaaaaa';
   document.getElementById('setting-font-weight').value = settings.fontWeight;
   document.getElementById('setting-font-size').value = settings.fontSize;
   document.getElementById('setting-font-size-value').textContent =
@@ -242,6 +249,7 @@ function wireSettingsPanel() {
     'setting-background-color-reset',
     'backgroundColor',
   );
+  bindColor('setting-link-color', 'setting-link-color-reset', 'linkColor');
 
   document
     .getElementById('setting-font-weight')
