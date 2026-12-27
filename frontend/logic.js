@@ -243,6 +243,29 @@ function buildModerationMessage(eventKind, eventData, nowMilliseconds) {
 }
 
 /**
+ * MessageDeletedEventから、削除されたコメントのIDを取り出す。
+ *
+ * Kickのイベント内容は { id: イベント自体のID, message: { id: 削除された
+ * コメントのID } } で、先頭のidはコメントのIDではない。ここを取り違えると
+ * 削除されたコメントが画面に残り続ける（NGワード等でBotが消したコメント）。
+ *
+ * @param {object} eventData イベントの中身
+ * @returns {string|null} 削除されたコメントのID。分からなければnull
+ */
+function extractDeletedMessageId(eventData) {
+  if (!eventData || typeof eventData !== 'object') {
+    return null;
+  }
+  if (eventData.message && typeof eventData.message.id === 'string') {
+    return eventData.message.id;
+  }
+  if (typeof eventData.message_id === 'string') {
+    return eventData.message_id;
+  }
+  return null;
+}
+
+/**
  * 投稿者がBotかどうかを判定する。
  *
  * 判定材料:
@@ -449,6 +472,7 @@ const logicExports = {
   createSpamFilter,
   formatElapsedTime,
   buildModerationMessage,
+  extractDeletedMessageId,
   isBotSender,
   isHiddenNameSender,
   calculateSmoothScrollTop,

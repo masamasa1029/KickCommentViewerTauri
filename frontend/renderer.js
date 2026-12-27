@@ -21,6 +21,7 @@ const {
   createSpamFilter,
   formatElapsedTime,
   buildModerationMessage,
+  extractDeletedMessageId,
   isBotSender,
   isHiddenNameSender,
   calculateSmoothScrollTop,
@@ -732,10 +733,7 @@ function handlePusherMessage(pusherMessage) {
   }
 
   if (eventName === 'App\\Events\\MessageDeletedEvent' && eventData) {
-    const deletedMessageId =
-      eventData.id ||
-      (eventData.message ? eventData.message.id : null) ||
-      eventData.message_id;
+    const deletedMessageId = extractDeletedMessageId(eventData);
     if (deletedMessageId) {
       const deletedElement = commentListElement.querySelector(
         `[data-message-id="${CSS.escape(deletedMessageId)}"]`,

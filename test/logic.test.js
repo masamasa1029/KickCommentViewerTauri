@@ -14,6 +14,7 @@ const {
   createSpamFilter,
   formatElapsedTime,
   buildModerationMessage,
+  extractDeletedMessageId,
   isBotSender,
   isHiddenNameSender,
   calculateSmoothScrollTop,
@@ -124,6 +125,23 @@ test('buildModerationMessage: BAN・タイムアウト・解除の文面', () =>
     'warui_hito のBAN・タイムアウトが解除されました（mod_san）',
   );
   assert.equal(buildModerationMessage('banned', {}, now), null);
+});
+
+test('extractDeletedMessageId: イベントIDではなくコメントIDを取る', () => {
+  // Kickの実形式: idはイベント自体、message.idが削除されたコメント。
+  assert.equal(
+    extractDeletedMessageId({
+      id: 'event-uuid',
+      message: { id: 'message-uuid' },
+    }),
+    'message-uuid',
+  );
+  assert.equal(
+    extractDeletedMessageId({ message_id: 'message-uuid' }),
+    'message-uuid',
+  );
+  assert.equal(extractDeletedMessageId({ id: 'event-uuid' }), null);
+  assert.equal(extractDeletedMessageId(null), null);
 });
 
 test('isBotSender: バッジと既知Botで判定する', () => {
