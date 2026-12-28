@@ -34,7 +34,9 @@ body {
 body {
   background: var(--comment-background-color);
   color: var(--comment-text-color);
-  font-family: "Segoe UI", "Yu Gothic UI", "Hiragino Sans", sans-serif;
+  /* Kick公式と同じInter優先。絵文字は公式も画像化せずOSの絵文字フォントで出す */
+  font-family: "Inter", "Segoe UI", "Yu Gothic UI", "Hiragino Sans", sans-serif,
+    "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji";
   overflow: hidden;
 }
 

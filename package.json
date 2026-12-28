@@ -1,6 +1,6 @@
 {
   "name": "kick-comment-viewer-tauri",
-  "version": "0.1.11",
+  "version": "0.1.12",
   "private": true,
   "description": "Kickのコメント表示画面（Tauri版、サーバー不要）",
   "scripts": {

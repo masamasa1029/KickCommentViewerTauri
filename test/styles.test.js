@@ -77,3 +77,14 @@ test('スマホ向け: viewport指定と指操作向けの拡大表示がある'
     /@media \(max-width: 640px\) and \(pointer: coarse\)/,
   );
 });
+
+test('styles.css: Kick公式と同じInter優先で絵文字フォントを指定する', () => {
+  const stylesText = fs.readFileSync(
+    path.join(__dirname, '..', 'frontend', 'styles.css'),
+    'utf8',
+  );
+  assert.match(
+    stylesText,
+    /font-family: "Inter", "Segoe UI", "Yu Gothic UI", "Hiragino Sans", sans-serif,\s*"Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji";/,
+  );
+});
