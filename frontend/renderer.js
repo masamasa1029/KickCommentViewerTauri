@@ -1159,9 +1159,8 @@ function stopSmoothScrollForManualScroll() {
   shouldStickToBottom = distanceFromBottom < 60;
   scrollToLatestButtonElement.hidden = shouldStickToBottom;
 }
-// スクロールバーは、本人がスクロールしたときだけ少しの間表示する。
-// 新着コメントの自動追随でもscrollイベントは起きるため、
-// 表示のきっかけはホイール・タッチ・スクロールバーを掴む操作に限る。
+// スクロールバーは、右端にマウスを寄せたときだけ少しの間表示する。
+// ホバーの無いタッチ操作では、スクロール中に表示する。
 let scrollbarHideTimerId = null;
 function showScrollbarBriefly() {
   commentListElement.classList.add('is-scrolling');
@@ -1176,10 +1175,7 @@ function showScrollbarBriefly() {
 
 commentListElement.addEventListener(
   'wheel',
-  () => {
-    stopSmoothScrollForManualScroll();
-    showScrollbarBriefly();
-  },
+  stopSmoothScrollForManualScroll,
   { passive: true },
 );
 commentListElement.addEventListener(
@@ -1202,7 +1198,6 @@ commentListElement.addEventListener('pointerdown', (event) => {
   // 押しただけで自動追随が止まらないようにするため。
   if (event.target === commentListElement) {
     stopSmoothScrollForManualScroll();
-    showScrollbarBriefly();
   }
 });
 

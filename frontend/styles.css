@@ -375,7 +375,7 @@ body.is-frameless .frameless-close-button {
   overflow-y: auto;
   padding: 10px 14px 16px;
   background: var(--comment-background-color);
-  /* 細くて暗いスクロールバー。普段は透明で、本人がスクロールした
+  /* 細くて暗いスクロールバー。普段は透明で、右端にマウスを寄せた
      ときだけ is-scrolling が付いて見える（renderer.js）。
      標準プロパティはFirefox用、
      ::-webkit-scrollbar はWebView2やChrome・Safari用。 */
