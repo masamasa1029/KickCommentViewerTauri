@@ -375,9 +375,15 @@ body.is-frameless .frameless-close-button {
   overflow-y: auto;
   padding: 10px 14px 16px;
   background: var(--comment-background-color);
-  /* 細くて暗いスクロールバー。標準プロパティはFirefox用、
+  /* 細くて暗いスクロールバー。普段は透明で、本人がスクロールした
+     ときだけ is-scrolling が付いて見える（renderer.js）。
+     標準プロパティはFirefox用、
      ::-webkit-scrollbar はWebView2やChrome・Safari用。 */
   scrollbar-width: thin;
+  scrollbar-color: transparent transparent;
+}
+
+#comment-list.is-scrolling {
   scrollbar-color: #3f3f3f transparent;
 }
 
@@ -390,11 +396,15 @@ body.is-frameless .frameless-close-button {
 }
 
 #comment-list::-webkit-scrollbar-thumb {
-  background: #3f3f3f;
+  background: transparent;
   border-radius: 4px;
 }
 
-#comment-list::-webkit-scrollbar-thumb:hover {
+#comment-list.is-scrolling::-webkit-scrollbar-thumb {
+  background: #3f3f3f;
+}
+
+#comment-list.is-scrolling::-webkit-scrollbar-thumb:hover {
   background: #5a5a5a;
 }
 

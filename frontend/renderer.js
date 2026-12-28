@@ -1159,12 +1159,35 @@ function stopSmoothScrollForManualScroll() {
   shouldStickToBottom = distanceFromBottom < 60;
   scrollToLatestButtonElement.hidden = shouldStickToBottom;
 }
-commentListElement.addEventListener('wheel', stopSmoothScrollForManualScroll, {
-  passive: true,
-});
+// スクロールバーは、本人がスクロールしたときだけ少しの間表示する。
+// 新着コメントの自動追随でもscrollイベントは起きるため、
+// 表示のきっかけはホイール・タッチ・スクロールバーを掴む操作に限る。
+let scrollbarHideTimerId = null;
+function showScrollbarBriefly() {
+  commentListElement.classList.add('is-scrolling');
+  if (scrollbarHideTimerId !== null) {
+    clearTimeout(scrollbarHideTimerId);
+  }
+  scrollbarHideTimerId = setTimeout(() => {
+    commentListElement.classList.remove('is-scrolling');
+    scrollbarHideTimerId = null;
+  }, 900);
+}
+
 commentListElement.addEventListener(
-  'touchstart',
-  stopSmoothScrollForManualScroll,
+  'wheel',
+  () => {
+    stopSmoothScrollForManualScroll();
+    showScrollbarBriefly();
+  },
+  { passive: true },
+);
+commentListElement.addEventListener(
+  'touchmove',
+  () => {
+    stopSmoothScrollForManualScroll();
+    showScrollbarBriefly();
+  },
   { passive: true },
 );
 commentListElement.addEventListener('pointerdown', (event) => {
@@ -1172,6 +1195,7 @@ commentListElement.addEventListener('pointerdown', (event) => {
   // 押しただけで自動追随が止まらないようにするため。
   if (event.target === commentListElement) {
     stopSmoothScrollForManualScroll();
+    showScrollbarBriefly();
   }
 });
 

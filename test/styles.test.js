@@ -100,3 +100,18 @@ test('styles.css: 枠なしのときだけ閉じるボタンを出す', () => {
     /body\.is-frameless \.frameless-close-button \{\s*display: flex;/,
   );
 });
+
+test('styles.css: スクロールバーはスクロール中だけ見える', () => {
+  const stylesText = fs.readFileSync(
+    path.join(__dirname, '..', 'frontend', 'styles.css'),
+    'utf8',
+  );
+  assert.match(
+    stylesText,
+    /#comment-list::-webkit-scrollbar-thumb \{\s*background: transparent;/,
+  );
+  assert.match(
+    stylesText,
+    /#comment-list\.is-scrolling::-webkit-scrollbar-thumb \{\s*background: #3f3f3f;/,
+  );
+});
