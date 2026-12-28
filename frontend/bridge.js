@@ -33,6 +33,17 @@
         tauriInvoke('fetch_realtime_connection', { channelId }),
       setAlwaysOnTop: (shouldStayOnTop) =>
         tauriInvoke('set_always_on_top', { shouldStayOnTop }),
+      // 枠ありのウィンドウはWindowsで影を消せないため、影を消すには
+      // 枠ごと消す（decorationsを切る）必要がある。
+      setWindowFrame: async (shouldShowFrame) => {
+        const currentWindow = window.__TAURI__.window.getCurrentWindow();
+        await currentWindow.setDecorations(shouldShowFrame);
+        await currentWindow.setShadow(shouldShowFrame);
+      },
+      startWindowDrag: () =>
+        window.__TAURI__.window.getCurrentWindow().startDragging(),
+      closeWindow: () =>
+        window.__TAURI__.window.getCurrentWindow().close(),
       openKickChannel: (slug) => tauriInvoke('open_kick_channel', { slug }),
       openExternalUrl: (url) => tauriInvoke('open_external_url', { url }),
       resetWindowState: async () => {
@@ -96,6 +107,10 @@
     fetchRealtimeConnection: async () => ({ ...fallbackRealtimeConnection }),
     // ブラウザではウィンドウを最前面に固定できない。
     setAlwaysOnTop: () => {},
+    // ブラウザではウィンドウの枠も消せない。
+    setWindowFrame: async () => {},
+    startWindowDrag: () => {},
+    closeWindow: () => {},
     openKickChannel: (slug) => {
       window.open(
         `https://kick.com/${encodeURIComponent(slug)}`,

@@ -88,3 +88,15 @@ test('styles.css: Kick公式と同じInter優先で絵文字フォントを指�
     /font-family: "Inter", "Segoe UI", "Yu Gothic UI", "Hiragino Sans", sans-serif,\s*"Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji";/,
   );
 });
+
+test('styles.css: 枠なしのときだけ閉じるボタンを出す', () => {
+  const stylesText = fs.readFileSync(
+    path.join(__dirname, '..', 'frontend', 'styles.css'),
+    'utf8',
+  );
+  assert.match(stylesText, /\.frameless-close-button \{\s*display: none;/);
+  assert.match(
+    stylesText,
+    /body\.is-frameless \.frameless-close-button \{\s*display: flex;/,
+  );
+});

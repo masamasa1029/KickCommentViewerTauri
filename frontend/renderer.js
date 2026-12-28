@@ -37,6 +37,7 @@ const defaultSettings = {
   hideEmote: false,
   spamFilterEnabled: false,
   alwaysOnTop: false,
+  hideWindowFrame: false, // ウィンドウの枠と影を消す（exe版のみ）
   textColor: null, // nullなら初期色（白）
   backgroundColor: null, // nullなら初期色（黒）
   linkColor: null, // nullなら初期色（グレー）
@@ -173,6 +174,8 @@ function applySettingsToScreen() {
     }
   }
   window.kickViewer.setAlwaysOnTop(settings.alwaysOnTop);
+  document.body.classList.toggle('is-frameless', settings.hideWindowFrame);
+  window.kickViewer.setWindowFrame(!settings.hideWindowFrame);
 }
 
 /**
@@ -186,6 +189,8 @@ function fillSettingsPanel() {
     settings.spamFilterEnabled;
   document.getElementById('setting-always-on-top').checked =
     settings.alwaysOnTop;
+  document.getElementById('setting-hide-window-frame').checked =
+    settings.hideWindowFrame;
   document.getElementById('setting-show-moderation').checked =
     settings.showModerationMessages;
   document.getElementById('setting-hide-bot').checked =
@@ -250,6 +255,7 @@ function wireSettingsPanel() {
   bindCheckbox('setting-hide-emote', 'hideEmote');
   bindCheckbox('setting-spam-filter', 'spamFilterEnabled');
   bindCheckbox('setting-always-on-top', 'alwaysOnTop');
+  bindCheckbox('setting-hide-window-frame', 'hideWindowFrame');
   bindCheckbox('setting-show-moderation', 'showModerationMessages');
   bindCheckbox('setting-hide-bot', 'hideBotComments');
   bindCheckbox('setting-show-viewer-count', 'showViewerCount');
@@ -1065,6 +1071,31 @@ channelFormElement.addEventListener('submit', (event) => {
 
 document.getElementById('home-button').addEventListener('click', goHome);
 
+// 枠なしのときは、ヘッダーと入力画面の空き部分を掴んでウィンドウを動かす。
+// ボタンや入力欄の上では動かさない。
+for (const dragAreaElement of [
+  document.getElementById('channel-header'),
+  homeScreenElement,
+]) {
+  dragAreaElement.addEventListener('mousedown', (event) => {
+    if (!settings.hideWindowFrame || event.button !== 0) {
+      return;
+    }
+    if (event.target.closest('button, input, select, label, a')) {
+      return;
+    }
+    window.kickViewer.startWindowDrag();
+  });
+}
+
+for (const closeButtonElement of document.querySelectorAll(
+  '.frameless-close-button',
+)) {
+  closeButtonElement.addEventListener('click', () => {
+    window.kickViewer.closeWindow();
+  });
+}
+
 document.getElementById('channel-name').addEventListener('click', () => {
   if (currentChannel) {
     window.kickViewer.openKickChannel(currentChannel.slug);
@@ -1153,6 +1184,7 @@ scrollToLatestButtonElement.addEventListener('click', () => {
 if (window.kickViewer.isWebVersion) {
   // 最前面固定とウィンドウ透過はブラウザではできないため、設定項目自体を隠す。
   document.getElementById('setting-always-on-top-label').hidden = true;
+  document.getElementById('setting-hide-window-frame-label').hidden = true;
   document.getElementById('setting-background-opacity-label').hidden = true;
   document.getElementById('setting-text-opacity-label').hidden = true;
 }
