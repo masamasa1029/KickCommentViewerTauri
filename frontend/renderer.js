@@ -1190,6 +1190,13 @@ commentListElement.addEventListener(
   },
   { passive: true },
 );
+// 右端にマウスを寄せたときも表示する（掴む場所が分かるように）。
+commentListElement.addEventListener('mousemove', (event) => {
+  const listRect = commentListElement.getBoundingClientRect();
+  if (listRect.right - event.clientX <= 24) {
+    showScrollbarBriefly();
+  }
+});
 commentListElement.addEventListener('pointerdown', (event) => {
   // スクロールバーを掴んだときだけ止める。コメント中のリンクを
   // 押しただけで自動追随が止まらないようにするため。

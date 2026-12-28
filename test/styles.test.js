@@ -32,7 +32,7 @@ test('styles.css: コメント一覧のスクロールバーが細くて暗い',
   );
   assert.match(
     stylesText,
-    /#comment-list::-webkit-scrollbar-thumb\s*\{\s*background:\s*#3f3f3f;/,
+    /#comment-list\.is-scrolling::-webkit-scrollbar-thumb\s*\{\s*background:\s*#3f3f3f;/,
   );
 });
 
