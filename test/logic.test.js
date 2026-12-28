@@ -8,6 +8,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const {
   parseChannelSlug,
+  hexColorToRgba,
   splitEmoteTokens,
   splitTextWithUrls,
   buildSpeechText,
@@ -31,6 +32,14 @@ test('parseChannelSlug: URLとslugの両方を受け付ける', () => {
   assert.equal(parseChannelSlug('https://kick.com/'), null);
   assert.equal(parseChannelSlug('日本語'), null);
   assert.equal(parseChannelSlug('https://example.com/oechan'), null);
+});
+
+test('hexColorToRgba: 不透明度付きの色にする', () => {
+  assert.equal(hexColorToRgba('#000000', 100), 'rgba(0, 0, 0, 1)');
+  assert.equal(hexColorToRgba('#ffffff', 50), 'rgba(255, 255, 255, 0.5)');
+  assert.equal(hexColorToRgba('#53fc18', 0), 'rgba(83, 252, 24, 0)');
+  assert.equal(hexColorToRgba('#53fc18', 150), 'rgba(83, 252, 24, 1)');
+  assert.equal(hexColorToRgba('red', 50), 'red');
 });
 
 test('splitEmoteTokens: エモートとテキストに分解する', () => {

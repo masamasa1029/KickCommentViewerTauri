@@ -6,6 +6,7 @@
   --comment-text-color: #ffffff;
   --comment-background-color: #000000;
   --comment-link-color: #aaaaaa;
+  --comment-text-opacity: 1;
   --comment-font-size: 18px;
   --comment-font-weight: normal;
   --comment-gap: 12px;
@@ -384,6 +385,7 @@ button {
   font-size: calc(var(--comment-font-size) * 0.72);
   font-weight: bold;
   margin-bottom: 1px;
+  opacity: var(--comment-text-opacity);
 }
 
 body.hide-sender-name .comment-sender {
@@ -428,6 +430,7 @@ body.deleted-comment-strikethrough .comment.is-deleted .comment-body {
   margin-bottom: var(--comment-gap);
   font-size: calc(var(--comment-font-size) * 0.8);
   color: #aaaaaa;
+  opacity: var(--comment-text-opacity);
 }
 
 #scroll-to-latest-button {

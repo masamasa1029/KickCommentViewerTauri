@@ -15,6 +15,7 @@
 
 const {
   parseChannelSlug,
+  hexColorToRgba,
   splitEmoteTokens,
   splitTextWithUrls,
   buildSpeechText,
@@ -39,6 +40,8 @@ const defaultSettings = {
   textColor: null, // nullなら初期色（白）
   backgroundColor: null, // nullなら初期色（黒）
   linkColor: null, // nullなら初期色（グレー）
+  backgroundOpacity: 100, // 背景の不透明度（0〜100。exe版のウィンドウ透過用）
+  textOpacity: 100, // 文字の不透明度（0〜100）
   fontWeight: 'normal',
   fontSize: 18,
   commentGap: 12, // コメント同士の間隔（px）
@@ -118,11 +121,18 @@ function applySettingsToScreen() {
   const rootStyle = document.documentElement.style;
   rootStyle.setProperty(
     '--comment-text-color',
-    settings.textColor || '#ffffff',
+    hexColorToRgba(settings.textColor || '#ffffff', settings.textOpacity),
   );
   rootStyle.setProperty(
     '--comment-background-color',
-    settings.backgroundColor || '#000000',
+    hexColorToRgba(
+      settings.backgroundColor || '#000000',
+      settings.backgroundOpacity,
+    ),
+  );
+  rootStyle.setProperty(
+    '--comment-text-opacity',
+    String(Math.min(100, Math.max(0, settings.textOpacity)) / 100),
   );
   rootStyle.setProperty(
     '--comment-link-color',
@@ -203,6 +213,14 @@ function fillSettingsPanel() {
   document.getElementById('setting-comment-gap').value = settings.commentGap;
   document.getElementById('setting-comment-gap-value').textContent =
     `${settings.commentGap}px`;
+  document.getElementById('setting-background-opacity').value =
+    settings.backgroundOpacity;
+  document.getElementById('setting-background-opacity-value').textContent =
+    `${settings.backgroundOpacity}%`;
+  document.getElementById('setting-text-opacity').value =
+    settings.textOpacity;
+  document.getElementById('setting-text-opacity-value').textContent =
+    `${settings.textOpacity}%`;
   document.getElementById('setting-speech-mode-latest').checked =
     settings.speechMode === 'latest';
   document.getElementById('setting-speech-mode-all').checked =
@@ -301,6 +319,26 @@ function wireSettingsPanel() {
       saveSettings();
       applySettingsToScreen();
     });
+
+  const bindOpacitySlider = (elementId, valueElementId, settingKey) => {
+    document.getElementById(elementId).addEventListener('input', (event) => {
+      settings[settingKey] = Number(event.target.value);
+      document.getElementById(valueElementId).textContent =
+        `${settings[settingKey]}%`;
+      saveSettings();
+      applySettingsToScreen();
+    });
+  };
+  bindOpacitySlider(
+    'setting-background-opacity',
+    'setting-background-opacity-value',
+    'backgroundOpacity',
+  );
+  bindOpacitySlider(
+    'setting-text-opacity',
+    'setting-text-opacity-value',
+    'textOpacity',
+  );
 
   for (const radioElement of document.querySelectorAll(
     'input[name="speech-mode"]',
@@ -1113,8 +1151,10 @@ scrollToLatestButtonElement.addEventListener('click', () => {
 
 // 起動時の初期化。
 if (window.kickViewer.isWebVersion) {
-  // 最前面固定はブラウザではできないため、設定項目自体を隠す。
+  // 最前面固定とウィンドウ透過はブラウザではできないため、設定項目自体を隠す。
   document.getElementById('setting-always-on-top-label').hidden = true;
+  document.getElementById('setting-background-opacity-label').hidden = true;
+  document.getElementById('setting-text-opacity-label').hidden = true;
 }
 fillSettingsPanel();
 wireSettingsPanel();

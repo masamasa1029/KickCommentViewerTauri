@@ -61,6 +61,33 @@ function parseChannelSlug(inputValue) {
 }
 
 /**
+ * #rrggbb形式の色に不透明度を付けて、CSSのrgba()文字列にする。
+ * ウィンドウ透過（exe版）で背景や文字だけを透かすために使う。
+ *
+ * @param {string} hexColor #rrggbb形式の色
+ * @param {number} opacityPercent 不透明度（0〜100。100で不透明）
+ * @returns {string} rgba()文字列。色の形式が違う場合は元の文字列
+ */
+function hexColorToRgba(hexColor, opacityPercent) {
+  const colorMatch =
+    typeof hexColor === 'string'
+      ? hexColor.match(/^#([0-9a-fA-F]{6})$/)
+      : null;
+  if (!colorMatch) {
+    return hexColor;
+  }
+  const red = parseInt(colorMatch[1].slice(0, 2), 16);
+  const green = parseInt(colorMatch[1].slice(2, 4), 16);
+  const blue = parseInt(colorMatch[1].slice(4, 6), 16);
+  const clampedPercent = Math.min(
+    100,
+    Math.max(0, Number.isFinite(opacityPercent) ? opacityPercent : 100),
+  );
+  const alpha = Math.round(clampedPercent) / 100;
+  return `rgba(${red}, ${green}, ${blue}, ${alpha})`;
+}
+
+/**
  * コメント本文を、通常テキストとエモートの部品に分解する。
  *
  * @param {string} content コメント本文
@@ -466,6 +493,7 @@ function normalizeRecentMessages(rawResult) {
 // ブラウザ（renderer）ではwindowへ、Node（テスト）ではmoduleへ渡す。
 const logicExports = {
   parseChannelSlug,
+  hexColorToRgba,
   splitEmoteTokens,
   splitTextWithUrls,
   buildSpeechText,
